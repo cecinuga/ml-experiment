@@ -263,6 +263,53 @@ The same table is printed at the end. Cost: every pair is a full `stylize.py` ru
 video read, two passes), and every SIGMA is one more encoder pass per frame, so `[0, 2, 8]` costs
 about three times `[0]`; `-- --max-frames 60` keeps a first look short.
 
+### Seeing the bands on one image: `inspect_bands.py`
+
+Shows what `--bands` does on a single frame: what each band contains, what each band's map
+changes, and several settings side by side, each against the single-map transfer. It decodes one
+frame, so a first look takes seconds instead of a full `stylize.py` run.
+
+```bash
+uv run scripts/inspect_bands.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+uv run scripts/inspect_bands.py --image photo.jpg --style painting.jpg --bands 0 2 8
+uv run scripts/inspect_bands.py --video ... --style ... --bands 0 2 8 --bands 0 4 16 --alpha 0.3 0.6 0.9
+uv run scripts/inspect_bands.py --video ... --style ... --frame 60 --fit-frames 240   # maps fitted like stylize.py
+```
+
+| Input and output | Default | What it does |
+|---|---|---|
+| `--video PATH` / `--image PATH` | one is required | take one frame of a video, or use a still image |
+| `--style PATH` | required | the style image |
+| `--frame N` | 0 | with `--video`: the frame to show |
+| `--fit-frames N` | the shown frame alone | with `--video`: fit the clip's maps on its first N frames, as `stylize.py --max-frames N` does; one more encoder pass per frame and SIGMA |
+| `--ckpt PATH` | `checkpoints/decoder.pt` | decoder checkpoint |
+| `--out DIR` | `outputs/bands` | where the figures go (below) |
+| `--size PX`, `--style-size PX` | 480, 256 | as in `stylize.py`; keep them equal to its values, since a SIGMA is in pixels of these sizes |
+| `--tile PX` | 240 | height of each panel in the figures |
+
+| Transfer | Default | What it does |
+|---|---|---|
+| `--bands SIGMA ...` | `0 2 8` | one `stylize.py --bands` setting; repeat the option to compare several. The no-split transfer is always added as the reference |
+| `--alpha A ...` | 0.6 | one or more style strengths |
+| `--colour B` | 0 | Lab colour finish, applied to every output. Off by default, so the pictures show only what the latent maps change |
+| `--eps E` | 0.001 | as in `stylize.py` |
+| `--device`, `--chunk`, `--log-level` | `cpu`, 2, `INFO` | as in `stylize.py` |
+
+**What it writes**, in `--out`, named `IMAGE__STYLE` (`VIDEO__fN__STYLE` for a video frame):
+
+| File | What it is |
+|---|---|
+| `...__b0-2-8__bands.png` | the split. Columns: the bands, fine to coarse. Rows 1-2: frame and painting in pixels (difference of two blurs, grey = 0; the base is the blurred image). Rows 3-4: frame and painting in the latent, the per-cell spread of each band (one heat scale per column, so frame and painting compare) |
+| `...__b0-2-8__a0.60__effect.png` | what each band's map does. Top: the decoder's own rendering at α = 0, then the output with only one band moved, then all bands moved (what `stylize.py` gives). Bottom: \|change\| from α = 0, one heat scale for the figure |
+| `...__compare.png` | per alpha: no split and every setting side by side, then \|difference from no split\| |
+| `...__inspect.json` | the numbers in the captions: per band the pixel and latent spread of frame and painting, the latent W2, the mean change per band; per setting the mean difference from no split |
+
+The latent changes of the bands add up (each map is affine and the bands are summed), so the
+"only one band" columns split the "all bands" change into its parts, up to the decoder's own
+non-linearity. With the default `--fit-frames`, the "all bands" picture is exactly what `stylize.py`
+gives for that frame as a one-frame clip (tested); fitted on more frames it is the clip's map
+applied to this frame, decoded as a still.
+
 ### Evaluating: `evaluate.py`
 
 ```bash
@@ -293,7 +340,7 @@ If the test set is empty, it falls back to the validation split of the training 
 ### Tests
 
 ```bash
-uv run pytest      # 49 tests, about 25 s on a CPU, synthetic data only
+uv run pytest      # 57 tests, about 30 s on a CPU, synthetic data only
 ```
 
 ## How it works
@@ -414,7 +461,7 @@ combinations, features vary at each scale.
 * `--eps` is absolute, and fine bands carry less variance, so it holds them back more (the
   cautious direction).
 * Not tested on real data yet: `evaluate.py --bands 0 2 8` runs the same gates, to compare with a
-  run without it.
+  run without it, and [`inspect_bands.py`](#seeing-the-bands-on-one-image-inspect_bandspy) shows each band and its effect on one frame.
 
 ### 4. The decoder: the one thing that is trained
 
@@ -506,10 +553,11 @@ map per band ([multi-band transfer](#3-multi-band-transfer---bands-experimental)
 
 ```
 configs/      stwm.toml (default), smoke.toml (2-minute synthetic check), jepa_scratch.toml (fallback)
-scripts/      train.py, stylize.py, evaluate.py, get_davis.py, get_paintings.py
+scripts/      train.py, stylize.py, evaluate.py, inspect_bands.py, get_davis.py, get_paintings.py
 .scripts/     factorrial-bands-alpha-evaluation.sh (+ example .json): stylize.py over a bands x alpha grid
 tests/        transfer maths (incl. warp commutation), causality, SIGReg, data, end to end, bands,
-              the inference speed-ups (same results as the plain path), the bands x alpha grid script
+              the inference speed-ups (same results as the plain path), the bands x alpha grid script,
+              inspect_bands.py (its 'all bands' picture is stylize.py's output)
 stwm/
   config.py     defaults as dataclasses, then the TOML file, then --set overrides
   data.py       caching videos and paintings, clip sampling, synthetic data, uint8 <-> float frames
