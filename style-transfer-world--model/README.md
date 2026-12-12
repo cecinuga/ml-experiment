@@ -25,7 +25,7 @@ strength knob; a convolutional flow-matching model. The closed-form map goes fir
 needs the least data and training, and it answers the question the others depend on: does a
 frozen, self-supervised latent space carry style at all?
 
-**Contents:** [Quick start](#quick-start) · [Usage](#usage) (setup, data, training, stylising,
+**Contents:** [Quick start](#quick-start) · [Usage](#usage) (setup, data, training, stylising, bands × alpha grid,
 evaluating, tests) · [How it works](#how-it-works) · [Cost](#cost) ·
 [What is still open](#what-is-still-open) · [Layout](#layout) · [References](#references)
 
@@ -215,6 +215,54 @@ uv run scripts/stylize.py --video ... --style ... --log-level DEBUG            #
 
 The same three scores are logged after each alpha, with a warning when flicker is above the gate.
 
+### Bands × alpha grid: `.scripts/factorrial-bands-alpha-evaluation.sh`
+
+Runs `stylize.py` once for every pair of a `--bands` setting and an `--alpha` listed in a JSON
+file (a full factorial design), on one video and one painting, then puts every pair's scores in
+one table. It is the quickest way to test the multi-band hypothesis by eye and by number: the `[0]`
+row is the single-map baseline, the other rows are the splits to compare with it.
+
+```bash
+.scripts/factorrial-bands-alpha-evaluation.sh --out outputs/factorial .scripts/factorrial-bands-alpha-evaluation.json \
+    data/test/videos/davis-paragliding.avi data/test/paintings/aic-25749.jpg
+.scripts/factorrial-bands-alpha-evaluation.sh --out ... SETTINGS VIDEO PAINTING --dry-run    # print the commands, run nothing
+.scripts/factorrial-bands-alpha-evaluation.sh --out ... SETTINGS VIDEO PAINTING --resume     # skip the pairs already done
+.scripts/factorrial-bands-alpha-evaluation.sh --out ... SETTINGS VIDEO PAINTING -- --max-frames 120 --device cuda
+```
+
+The settings file (the example, `.scripts/factorrial-bands-alpha-evaluation.json`, is 3 × 3 = 9 runs):
+
+```json
+{"bands": [[0], [0, 2, 8], [0, 4, 16]], "alpha": [0.3, 0.6, 0.9]}
+```
+
+| Argument | Default | What it does |
+|---|---|---|
+| `SETTINGS` | required | JSON with exactly two keys: `bands`, a list of SIGMA lists (each one `--bands` setting; `[0]` = no split), and `alpha`, a list of alphas. Checked before the first run, so a typo fails at once |
+| `VIDEO` | required | the video to stylise (`stylize.py --video`) |
+| `PAINTING` | required | the style image (`stylize.py --style`) |
+| `--out DIR` | required | where the results go (below) |
+| `--python CMD` | `uv run --project` this folder | the command that runs `stylize.py`, e.g. `--python .venv/bin/python` |
+| `--resume` | off | skip a pair whose scores file is already in its folder, e.g. after Ctrl-C |
+| `--dry-run` | off | print the `stylize.py` commands and exit |
+| `-- OPTION ...` | | passed to every `stylize.py` run: `--ckpt`, `--size`, `--max-frames`, `--device`, `--colour`, `--eps` ... (not the ones the grid sets: `--video`, `--style`, `--out`, `--bands`, `--alpha`, `--lam`, `--rho`, `--sweep`) |
+
+Run it from this folder, like the other scripts: relative paths, `stylize.py`'s default `--ckpt`
+included, are read from the current folder. A run that fails is reported and the grid goes on; the
+script exits with 1 at the end if any did.
+
+**What it writes**, in `--out`:
+
+| File | What it is |
+|---|---|
+| `bands-0-2-8__alpha-0.6/` | one folder per pair, named after it: `stylize.py`'s clip, side-by-side clip, contact sheet and scores, plus `stylize.log` |
+| `summary.csv` | one row per pair: flicker, edges kept, colour distance closed, latent W2 (and per band), whether both gates pass (flicker ≤ 1.3, edges ≥ 0.5) |
+| `settings.json` | a copy of the settings file, so the folder says what was run |
+
+The same table is printed at the end. Cost: every pair is a full `stylize.py` run (model load,
+video read, two passes), and every SIGMA is one more encoder pass per frame, so `[0, 2, 8]` costs
+about three times `[0]`; `-- --max-frames 60` keeps a first look short.
+
 ### Evaluating: `evaluate.py`
 
 ```bash
@@ -245,7 +293,7 @@ If the test set is empty, it falls back to the validation split of the training 
 ### Tests
 
 ```bash
-uv run pytest      # 43 tests, about 25 s on a CPU, synthetic data only
+uv run pytest      # 49 tests, about 25 s on a CPU, synthetic data only
 ```
 
 ## How it works
@@ -459,8 +507,9 @@ map per band ([multi-band transfer](#3-multi-band-transfer---bands-experimental)
 ```
 configs/      stwm.toml (default), smoke.toml (2-minute synthetic check), jepa_scratch.toml (fallback)
 scripts/      train.py, stylize.py, evaluate.py, get_davis.py, get_paintings.py
+.scripts/     factorrial-bands-alpha-evaluation.sh (+ example .json): stylize.py over a bands x alpha grid
 tests/        transfer maths (incl. warp commutation), causality, SIGReg, data, end to end, bands,
-              and the inference speed-ups (same results as the plain path)
+              the inference speed-ups (same results as the plain path), the bands x alpha grid script
 stwm/
   config.py     defaults as dataclasses, then the TOML file, then --set overrides
   data.py       caching videos and paintings, clip sampling, synthetic data, uint8 <-> float frames
