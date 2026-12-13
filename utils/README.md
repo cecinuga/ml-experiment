@@ -21,7 +21,8 @@ Each version installs this folder as a local, editable dependency, next to the t
 | Scripts | `scripting`, `testing` | logging, the style-strength options and contact sheets for the command-line scripts; synthetic inputs with known answers for the tests |
 
 The folder `scripts/` holds the dataset downloaders (DAVIS, the Art Institute of Chicago's paintings,
-MPI Sintel). They write into `data/` under the folder they are run from, so each version runs them
+MPI Sintel, and BSDS500 with its human segmentations, for measuring how well a grouping matches what
+people group). They write into `data/` under the folder they are run from, so each version runs them
 from its own folder and keeps its own data.
 
 ## What stays in a version

@@ -177,10 +177,10 @@ uv run scripts/stylize.py --video ... --style ... --sweep 0.3 0.6 0.9
 | `--window N` | 16 | frames per space-time tree |
 | `--overlap N` | 4 | frames neighbouring windows share; their entities are matched there, so ids carry on |
 | `--no-flow-links` | links on | build each window's tree without the optical-flow links between frames |
-| `--walk-steps N` | 8 | random-walk steps that soften entity edges into memberships; 0 = hard edges |
-| `--temporal G` | 0.5 | weight of the previous frame's memberships, carried along the flow; 0 = off |
+| `--walk-steps N` | 24 | random-walk steps that soften entity edges into memberships; 0 = hard edges |
+| `--temporal G` | 0.8 | weight of the previous frame's memberships, carried along the flow; 0 = off |
 | `--affinity PATH` | none | the neighbour predictor from `train.py affinity`: its errors mark boundaries in the trees and the walk |
-| `--affinity-weight B` | 1.0 | how much a hard-to-predict boundary raises the cost of merging across it (β) |
+| `--affinity-weight B` | 2.0 | how much a hard-to-predict boundary raises the cost of merging across it (β; 2 grouped best on BSDS500) |
 
 | Transfer | Default | What it does |
 |---|---|---|
@@ -281,7 +281,7 @@ uv run scripts/benchmark.py --entities 1 --style-entities 1 --out outputs/bench-
 ## Tests
 
 ```bash
-uv run pytest                      # 32 tests, about 40 s on a CPU, synthetic data only
+uv run pytest                      # 33 tests, about 35 s on a CPU, synthetic data only
 cd ../utils && uv run pytest       # the 36 tests of the shared code
 ```
 
@@ -292,21 +292,23 @@ stage; and every script end to end.
 
 ## Speed and memory
 
-On a 4-core cloud CPU at 480p (848 x 480), 32 frames, default settings (8 x 8 entities, means only):
+Measured on a 4-core cloud CPU at 480p (848 x 480), 32 frames, default settings (8 x 8 entities,
+means only), on the two test clips:
 
 | Step | Seconds per frame | |
 |---|---|---|
-| encode (E) | 0.2 | as v0.1 |
-| optical flow (DIS, for the tree's links) | 0.06 | |
-| space-time tree (Ward, 16-frame windows) | 0.85 | the new cost: scikit-learn's Ward on about 100,000 cells per window |
+| encode (E) | 0.17 to 0.23 | as v0.1 |
+| optical flow (DIS, for the tree's links and the memberships' average) | 0.05 | |
+| space-time tree (Ward, 16-frame windows) | 0.56 to 0.67 | the new cost: scikit-learn's Ward on about 100,000 cells per window |
 | entity statistics | 0.01 | |
-| memberships, transport and decode (D) | 0.35 | the walk and the mean shift add little to v0.1's decode |
-| colour finish | 0.07 | global; the per-entity finish costs about 0.5 s per frame (guided filter) |
-| **total** | **about 1.6** | v0.1: about 0.6 |
+| memberships, transport and decode (D) | 0.25 to 0.27 | the walk and the mean shift add little to v0.1's decode |
+| colour finish | 0.05 | global; the per-entity finish costs about 0.5 s per frame (guided filter at full resolution) |
+| **total** | **1.1 to 1.3** | v0.1 on the same machine: about 0.5 |
 
 Memory grows with the window: a 16-frame window at 480p holds about 100,000 cells of 192 channels
 for the tree (about 80 MB in float32, plus scikit-learn's working copy). The rest is v0.1's.
-`--window 8` halves the tree's memory and time per window.
+`--window 8` halves the tree's memory and time per window. The affinity stage needs under 1 GB of
+RAM and about 10 steps per second on 2 threads.
 
 ## Layout
 
