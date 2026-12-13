@@ -299,16 +299,18 @@ def windows(t: int, size: int, overlap: int) -> list[tuple[int, int]]:
     return [(s, min(s + size, t)) for s in range(0, max(t - overlap, 1), step)]
 
 
-def link(prev: np.ndarray, new: np.ndarray, next_id: int) -> tuple[np.ndarray, int]:
+def link(prev: np.ndarray, new: np.ndarray, next_id: int, k_new: int | None = None) -> tuple[np.ndarray, int]:
     """Give the entities of a new window the ids of the previous window's entities they overlap most.
 
     prev: global ids on the shared frames (as labelled by the previous window); new: the new window's local
-    labels on the same frames. Pairs are matched one to one by overlap (Hungarian); a new entity with no
-    overlap gets a fresh id. Returns (map from local label to global id, next free id).
+    labels on the same frames; k_new: how many local labels the new window has in all (an entity may start
+    after the shared frames; default: the largest label seen in `new`, plus one). Pairs are matched one to
+    one by overlap (Hungarian); a new entity with no overlap gets a fresh id. Returns (map from local label
+    to global id, next free id).
     """
     from scipy.optimize import linear_sum_assignment
 
-    k_new = int(new.max()) + 1
+    k_new = max(int(new.max()) + 1, k_new or 0)
     ids = np.unique(prev)
     M = np.zeros((len(ids), k_new))
     np.add.at(M, (np.searchsorted(ids, prev.ravel()), new.ravel()), 1)

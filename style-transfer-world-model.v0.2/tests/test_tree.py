@@ -87,6 +87,9 @@ def test_link_keeps_ids_through_the_overlap():
     new = np.array([[1, 1, 0], [1, 0, 2]])
     ids, nxt = link(prev, new, 10)
     assert ids[1] == 7 and ids[0] == 3 and ids[2] == 10 and nxt == 11
+    # an entity that appears only after the shared frames still gets an id
+    ids, nxt = link(prev, new, 10, k_new=5)
+    assert len(ids) == 5 and list(ids[2:]) == [10, 11, 12] and nxt == 13
 
 
 def test_stability_with_still_frames():

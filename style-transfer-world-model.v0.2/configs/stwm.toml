@@ -46,8 +46,8 @@ min_style_cells = 192      # a painting entity needs about as many cells as the 
 border = 1                 # leave the padding ring out of the trees (it would be an entity of its own)
 window = 16                # frames per space-time tree
 overlap = 4
-walk_steps = 8             # soft entity edges; 0 = hard
-temporal = 0.5             # memberships averaged along the flow
+walk_steps = 24            # soft entity edges; 0 = hard
+temporal = 0.8             # memberships averaged along the flow
 cov_blend = 1.0            # 1 = move entity means only (v0.2a), 0 = full per-entity maps
 max_gain = 0.0             # 0 = no cap on the noise gain
 colour_mode = "global"     # or "entity"

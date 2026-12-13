@@ -30,8 +30,8 @@ class EntityCfg:
     overlap: int = 4              # frames neighbouring windows share; their entities are linked through them
     flow_links: bool = True       # link each cell to where its optical flow lands in the next frame
     # memberships
-    walk_steps: int = 8           # random-walk steps that soften entity edges (0 = hard edges)
-    temporal: float = 0.5         # weight of the previous frame's memberships, carried along the flow (0 = off)
+    walk_steps: int = 24          # random-walk steps that soften entity edges (0 = hard edges)
+    temporal: float = 0.8         # weight of the previous frame's memberships, carried along the flow (0 = off)
     # transport
     cov_blend: float = 1.0        # 1 = move each entity's mean only, with the clip's covariance map (v0.2a);
                                   # 0 = full per-entity Gaussian maps; in between, a blend of the two covariances
@@ -45,7 +45,8 @@ class EntityCfg:
     guided_eps: float = 1e-3
     # predictability affinity (optional)
     affinity: str = ""            # neighbour predictor checkpoint from `train.py affinity`; "" = plain Ward
-    affinity_weight: float = 1.0  # beta: how much a hard-to-predict boundary raises the cost of merging across it
+    affinity_weight: float = 2.0  # beta: how much a hard-to-predict boundary raises the cost of merging across it
+                                  # (2 grouped best on BSDS500, see README)
 
 
 @dataclass

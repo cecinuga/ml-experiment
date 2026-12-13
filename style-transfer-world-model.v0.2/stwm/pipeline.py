@@ -229,7 +229,7 @@ class STWM:
                 else:
                     ps, plab = prev
                     shared = ps + len(plab) - ws
-                    gmap, next_id = link(plab[ws - ps:], local[:shared], next_id)
+                    gmap, next_id = link(plab[ws - ps:], local[:shared], next_id, int(local.max()) + 1)
                 glob = gmap[local]
                 own_end = wins[wi + 1][0] if wi + 1 < len(wins) else T
                 labels[ws:own_end] = glob[:own_end - ws]
