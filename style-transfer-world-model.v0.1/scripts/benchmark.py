@@ -8,7 +8,7 @@
   uv run scripts/benchmark.py --export-inputs outputs/bench-inputs   # the exact frames and styles, for other code
   uv run scripts/benchmark.py --methods input --external ccpl=outputs/ccpl --out outputs/bench-ccpl
 
-The README's Benchmarking section explains every score and method.
+docs/benchmark.md explains every score, method and option.
 """
 
 import argparse
