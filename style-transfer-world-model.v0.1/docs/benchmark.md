@@ -10,8 +10,8 @@ its own flow network, resolution, frames and scaling): run the other methods her
 Part of the [usage guide](usage.md). Run from the `style-transfer-world-model.v0.1` folder:
 
 ```bash
-uv run ../utils/scripts/get_sintel.py          # 10 Sintel clips with flow and occlusion maps -> data/bench/sintel
-uv run ../utils/scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
+uv run ../utils/scripts/get_sintel.py          # 10 Sintel clips with flow and occlusion maps -> ../datasets/sintel/clips
+uv run ../utils/scripts/get_paintings.py --count 10 --out ../datasets/sintel/styles --exclude ../datasets/davis/train/paintings ../datasets/davis/test/paintings
 uv run scripts/benchmark.py --time-judges 8    # seconds per frame of every method and judge, and the full run's hours
 uv run scripts/benchmark.py                    # STWM at 5 alphas, the 3 anchors, AdaIN -> outputs/bench
 uv run scripts/benchmark.py --resume           # continue an interrupted run
@@ -77,19 +77,19 @@ gives the numbers for your machine and the hours a full run will take.
 | `--frames N` | 0 = all | first N frames of each sequence |
 | `--pass {final,clean}` | `final` | `final` has motion blur, fog and lighting effects; `clean` has none |
 | `--list` | | print the names of all sequences and exit |
-| `--out DIR` | `data/bench/sintel` | one folder per clip: `frames/` (PNG, copied without re-encoding), `flow.npz` (forward flow, occlusion and invalid-pixel maps) |
+| `--out DIR` | `../datasets/sintel/clips` | one folder per clip: `frames/` (PNG, copied without re-encoding), `flow.npz` (forward flow, occlusion and invalid-pixel maps) |
 | `--mirror {eu,us}` | `eu` | download server |
-| `--cache DIR` | `data/sintel` | where the zips go if the server does not do range requests (1.7 GB of images, 3.1 GB of flow) |
+| `--cache DIR` | `../datasets/sintel/zip` | where the zips go if the server does not do range requests (1.7 GB of images, 3.1 GB of flow) |
 
 The zips are read in place with range requests, as in `get_davis.py`; the flow fields are most of
 the bytes, so the 10 clips cost roughly 2 GB of download and under 1 GB on disk.
 
 | `benchmark.py` | Default | What it does |
 |---|---|---|
-| `--sintel DIR`, `--clips NAME ...` | `data/bench/sintel`, all | the clips; a clip folder without `flow.npz` falls back to DIS flow |
+| `--sintel DIR`, `--clips NAME ...` | `../datasets/sintel/clips`, all | the clips; a clip folder without `flow.npz` falls back to DIS flow |
 | `--frames N` | 50 | first N frames of each clip |
 | `--scale S` | 0.5 | resize factor: 1024 × 436 becomes 512 × 216 after cropping to multiples of 8 |
-| `--styles PATH ...`, `--max-styles N` | `data/bench/styles`, 10 | style images; the run stops if one is also a training painting (same bytes) |
+| `--styles PATH ...`, `--max-styles N` | `../datasets/sintel/styles`, 10 | style images; the run stops if one is also a training painting (same bytes) |
 | `--style-size PX` | `transfer.style_size` (256) | short side of each style image, as every method gets it |
 | `--methods NAME ...` | all five | `input`, `colour`, `stwm-a0`, `stwm`, `adain` |
 | `--alphas A ...` | 0.2 0.4 0.6 0.8 1.0 | STWM's strengths, one method each |

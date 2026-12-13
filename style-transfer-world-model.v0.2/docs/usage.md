@@ -17,16 +17,16 @@ cd style-transfer-world-model.v0.2
 uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, the dashboard
 cp .env.example .env                         # optional: a Hugging Face token (Setup, below)
 
-# the same data as v0.1 (or a link to v0.1's data folder, see Data)
-uv run ../utils/scripts/get_davis.py         # 12 calm DAVIS clips -> data/train/videos
-uv run ../utils/scripts/get_paintings.py     # 600 public-domain paintings -> data/train/paintings
-uv run ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos
-uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
+# the same data as v0.1, in the shared ../datasets folder: skip these if v0.1 already downloaded it
+uv run ../utils/scripts/get_davis.py         # 12 calm DAVIS clips -> ../datasets/davis/train/videos
+uv run ../utils/scripts/get_paintings.py     # 600 public-domain paintings -> ../datasets/davis/train/paintings
+uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos
+uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 
 uv run scripts/train.py decoder              # or reuse v0.1's checkpoints/decoder.pt (Training)
 uv run scripts/train.py affinity             # optional, a few minutes: the boundary predictor
 
-uv run scripts/stylize.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
 uv run scripts/evaluate.py                   # the gates, on the test set
 ```
 
@@ -65,21 +65,18 @@ then run `uv run trainboard serve --logdir runs` from this folder and open http:
 
 ## Data
 
-v0.2 reads the same folders as v0.1: `data/train/{videos,paintings}` for training and validation,
-`data/test/{videos,paintings}` for `evaluate.py` only. If v0.1's data is already downloaded, link it
-instead of downloading it again:
-
-```bash
-ln -s ../style-transfer-world-model.v0.1/data data
-```
+Every version reads its data from the repository's [`datasets/`](../../datasets/README.md) folder
+(`../datasets` from here), so v0.2 uses v0.1's files as they are: no copy, no link. The `davis`
+dataset holds `train/{videos,paintings}` for training and validation, and `test/{videos,paintings}`
+for `evaluate.py` only. The downloaders write there by default wherever they are run from.
 
 The downloaders live in `../utils/scripts` and are shared by every version; their options are in
 [v0.1's usage guide](../../style-transfer-world-model.v0.1/docs/usage.md#data-get_davispy-get_paintingspy).
 One is new, for the grouping measurement:
 
 ```bash
-uv run ../utils/scripts/get_bsds.py                        # the 100 BSDS500 validation images -> data/bench/bsds/val
-uv run ../utils/scripts/get_bsds.py --split test           # the 200 test images -> data/bench/bsds/test
+uv run ../utils/scripts/get_bsds.py                        # the 100 BSDS500 validation images -> ../datasets/bsds/val
+uv run ../utils/scripts/get_bsds.py --split test           # the 200 test images -> ../datasets/bsds/test
 uv run ../utils/scripts/get_bsds.py --ids 101085 3096      # only these images
 ```
 
@@ -87,7 +84,7 @@ uv run ../utils/scripts/get_bsds.py --ids 101085 3096      # only these images
 |---|---|---|
 | `--split S` | `val` | `train`, `val` or `test` |
 | `--ids ID ...` | every image of the split | download only these images (no listing request) |
-| `--out DIR` | `data/bench/bsds/SPLIT` | where the `ID.jpg` and `ID.mat` files go |
+| `--out DIR` | `../datasets/bsds/SPLIT` | where the `ID.jpg` and `ID.mat` files go |
 
 Each image comes with a `.mat` file holding every annotator's segmentation. The files come from
 the BSDS500 mirror on GitHub; the image list comes from GitHub's API (60 anonymous requests an hour
@@ -140,7 +137,7 @@ prediction error. It writes `checkpoints/affinity/RUN/last.pt` and copies it to
 ## Stylising: `stylize.py`
 
 ```bash
-uv run scripts/stylize.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
 uv run scripts/stylize.py --video ... --style ... --entities 12 --style-entities 6   # finer clip entities
 uv run scripts/stylize.py --video ... --style ... --entities 1 --style-entities 1    # v0.1's single map
 uv run scripts/stylize.py --video ... --style ... --max-gain 1.5                      # cap the noise gain
@@ -255,7 +252,7 @@ tree), and whether ODS passes the design's gate for the predictor, 0.56.
 
 | Option | Default | What it does |
 |---|---|---|
-| `--bsds DIR` | `data/bench/bsds/val` | images and `.mat` files from `get_bsds.py` |
+| `--bsds DIR` | `../datasets/bsds/val` | images and `.mat` files from `get_bsds.py` |
 | `--max-images N` | 0 (all) | first N images |
 | `--ckpt PATH` | `checkpoints/decoder.pt` | decoder checkpoint, for its encoder and latent statistics |
 | `--features F` | `latent` | `latent`: the encoder's cells, as `stylize.py`; `lab`: the mean Lab colour of each 8 x 8 block |
@@ -273,7 +270,7 @@ Entities and Transfer options of `stylize.py` added:
 
 ```bash
 uv run ../utils/scripts/get_sintel.py
-uv run ../utils/scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
+uv run ../utils/scripts/get_paintings.py --count 10 --out ../datasets/sintel/styles --exclude ../datasets/davis/train/paintings ../datasets/davis/test/paintings
 uv run scripts/benchmark.py                                                        # v0.2 at 5 alphas, the anchors, AdaIN
 uv run scripts/benchmark.py --entities 1 --style-entities 1 --out outputs/bench-single   # v0.1's single map
 ```
@@ -333,4 +330,5 @@ stwm/
 Everything else (encoder, decoder, transport formula, colour finish, flow, data, scores, training
 stages, benchmark) is the shared package [`../utils`](../../utils) (`stwm_utils`).
 
-Generated folders (git-ignored): `data/`, `cache/`, `checkpoints/`, `runs/`, `outputs/`.
+Generated folders (git-ignored): `cache/`, `checkpoints/`, `runs/`, `outputs/`. The data is in
+`../datasets/`, shared with every other version.

@@ -1,9 +1,10 @@
-"""Download public-domain paintings from the Art Institute of Chicago's open API into data/train/paintings.
-Run it from an STWM version's folder: the data folders are relative to where it runs.
+"""Download public-domain paintings from the Art Institute of Chicago's open API into datasets/davis/train/paintings.
+By default it writes into the repository's datasets/ folder, wherever it runs; folders given on the
+command line are relative to where it runs (the examples below run from an STWM version's folder).
 
   uv run ../utils/scripts/get_paintings.py                 # 600 paintings, 843 px wide
   uv run ../utils/scripts/get_paintings.py --count 1500    # paintings already there count: only the difference is fetched
-  uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings  # a test set
+  uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings  # a test set
 
 Only works the API marks public domain (CC0 images) and of type "Painting"; SOURCES.csv in the
 output folder lists the title, artist and id of every image. Any folder of images works too.
@@ -16,6 +17,10 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+# The repository's datasets/ folder (this file is utils/scripts/<name>.py), so the default output
+# does not depend on the folder the script is run from.
+DATASETS = Path(__file__).resolve().parents[2] / "datasets"
 
 API = "https://api.artic.edu/api/v1/artworks/search"
 IIIF = "https://www.artic.edu/iiif/2/{image_id}/full/{width},/0/default.jpg"
@@ -53,9 +58,9 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--count", type=int, default=600, metavar="N",
                    help="how many paintings the output folder should hold (default: %(default)s)")
-    p.add_argument("--out", default="data/train/paintings", metavar="DIR", help="where they go (default: %(default)s)")
+    p.add_argument("--out", default=DATASETS / "davis" / "train" / "paintings", metavar="DIR", help="where they go (default: %(default)s)")
     p.add_argument("--exclude", nargs="+", default=[], metavar="DIR",
-                   help="skip every painting already in these folders, e.g. --exclude data/train/paintings when "
+                   help="skip every painting already in these folders, e.g. --exclude ../datasets/davis/train/paintings when "
                         "building a test set, so the two never share a painting")
     p.add_argument("--width", type=int, default=843, metavar="PX",
                    help="image width; 843 is the size the museum caches, so it is the fastest (default: %(default)s)")

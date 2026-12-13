@@ -11,11 +11,11 @@ device = "cpu"
 
 [data]
 # Training data (train.py holds out 2 videos and 10% of the paintings for validation).
-video_dirs = ["data/train/videos"]
-painting_dirs = ["data/train/paintings"]
-# Test set, read only by evaluate.py: build it with --exclude data/train/... (README, Quick start).
-test_video_dirs = ["data/test/videos"]
-test_painting_dirs = ["data/test/paintings"]
+video_dirs = ["../datasets/davis/train/videos"]
+painting_dirs = ["../datasets/davis/train/paintings"]
+# Test set, read only by evaluate.py: build it with --exclude ../datasets/davis/train/... (README, Quick start).
+test_video_dirs = ["../datasets/davis/test/videos"]
+test_painting_dirs = ["../datasets/davis/test/paintings"]
 frame_size = 256           # cached frames: short side 256 px
 crop = 128                 # train on 128 px crops (convolutions then run at 480p)
 clip_len = 4

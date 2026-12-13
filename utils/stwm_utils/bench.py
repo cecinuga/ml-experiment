@@ -261,14 +261,14 @@ def make_parser(doc: str) -> tuple[argparse.ArgumentParser, argparse._ArgumentGr
     """The shared options; returns the parser and its "methods" group, for the version's STWM options."""
     p = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     d = p.add_argument_group("data")
-    d.add_argument("--sintel", default="data/bench/sintel", metavar="DIR",
+    d.add_argument("--sintel", default="../datasets/sintel/clips", metavar="DIR",
                    help="clips from get_sintel.py, one folder each (default: %(default)s)")
     d.add_argument("--clips", nargs="+", default=None, metavar="NAME", help="clip folders to use (default: all)")
     d.add_argument("--frames", type=int, default=50, metavar="N", help="first N frames of each clip (default: %(default)s)")
     d.add_argument("--scale", type=float, default=0.5, metavar="S",
                    help="resize factor: Sintel's 1024 x 436 becomes 512 x 216 at 0.5, after cropping to multiples "
                         "of 8 (default: %(default)s)")
-    d.add_argument("--styles", nargs="+", default=["data/bench/styles"], metavar="PATH",
+    d.add_argument("--styles", nargs="+", default=["../datasets/sintel/styles"], metavar="PATH",
                    help="style images or folders (default: %(default)s)")
     d.add_argument("--max-styles", type=int, default=10, metavar="N", help="first N styles, 0 = all (default: %(default)s)")
     d.add_argument("--style-size", type=int, default=None, metavar="PX",
@@ -333,8 +333,8 @@ def main(doc: str, load_model, add_options=None, options=None, config_cls=None) 
     sfiles = list_files(a.styles, IMAGE_EXTS)
     sfiles = sfiles[:a.max_styles] if a.max_styles > 0 else sfiles
     if not sfiles:
-        sys.exit(f"no style images in {a.styles}: e.g. ../utils/scripts/get_paintings.py --count 10 --out data/bench/styles "
-                 "--exclude data/train/paintings data/test/paintings")
+        sys.exit(f"no style images in {a.styles}: e.g. ../utils/scripts/get_paintings.py --count 10 --out ../datasets/sintel/styles "
+                 "--exclude ../datasets/davis/train/paintings ../datasets/davis/test/paintings")
     check_leakage(sfiles, cfg.data.painting_dirs)
     styles = [(f.stem, read_image(f, short=style_size)) for f in sfiles]
     out = Path(a.out)

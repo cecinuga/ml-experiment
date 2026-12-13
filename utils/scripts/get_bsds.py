@@ -1,7 +1,8 @@
 """Download BSDS500 images with their human segmentations, for grouping benchmarks. Needs only the standard library.
-Run it from an STWM version's folder: the data folders are relative to where it runs.
+By default it writes into the repository's datasets/ folder, wherever it runs; folders given on the
+command line are relative to where it runs (the examples below run from an STWM version's folder).
 
-  python ../utils/scripts/get_bsds.py                          # the 100 validation images -> data/bench/bsds/val
+  python ../utils/scripts/get_bsds.py                          # the 100 validation images -> datasets/bsds/val
   python ../utils/scripts/get_bsds.py --split test             # the 200 test images
   python ../utils/scripts/get_bsds.py --ids 101085 101087      # only these images
 
@@ -16,6 +17,10 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+
+# The repository's datasets/ folder (this file is utils/scripts/<name>.py), so the default output
+# does not depend on the folder the script is run from.
+DATASETS = Path(__file__).resolve().parents[2] / "datasets"
 
 REPO = "BIDS/BSDS500"
 RAW = f"https://raw.githubusercontent.com/{REPO}/master/BSDS500/data"
@@ -60,9 +65,9 @@ def main() -> None:
     which.add_argument("--ids", nargs="+", default=None, metavar="ID",
                        help="only these image ids (default: every image of the split, listed through the GitHub API)")
     out = p.add_argument_group("output")
-    out.add_argument("--out", default=None, metavar="DIR", help="where they go (default: data/bench/bsds/<split>)")
+    out.add_argument("--out", default=None, metavar="DIR", help=f"where they go (default: {DATASETS / 'bsds'}/<split>)")
     a = p.parse_args()
-    dst = Path(a.out or f"data/bench/bsds/{a.split}")
+    dst = Path(a.out) if a.out else DATASETS / "bsds" / a.split
     dst.mkdir(parents=True, exist_ok=True)
     ids = a.ids or list_ids(a.split)
     got, missing = 0, []

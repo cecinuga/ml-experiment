@@ -4,8 +4,8 @@
 #        --set encoder.checkpoint=checkpoints/jepa/<run>/last.pt
 
 [data]
-video_dirs = ["data/train/videos"]
-painting_dirs = ["data/train/paintings"]
+video_dirs = ["../datasets/davis/train/videos"]
+painting_dirs = ["../datasets/davis/train/paintings"]
 painting_ratio = 0.3       # paintings moved by synthetic warps: E must see painted textures
 
 [encoder]

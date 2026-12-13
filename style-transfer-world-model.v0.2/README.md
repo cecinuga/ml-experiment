@@ -409,8 +409,9 @@ Sanford Robinson Gifford's "Cows in a Pond at Sunset", each on its first 32 fram
 paintings encoded at 512 pixels, on a 4-core cloud CPU. Flicker, edges kept and colour distance closed
 are v0.1's scores.
 
-**To reproduce:** set up the folder, link or download the data, copy v0.1's decoder checkpoint (or
-train one), optionally train the predictor, then run the stylisation and the grouping measurement on
-the same pairs and images, all as described in the [usage guide](docs/usage.md). Every number above
+**To reproduce:** set up the folder, download the data (or reuse v0.1's: every version reads the shared
+`datasets/` folder at the repository root), copy v0.1's decoder checkpoint (or train one), optionally
+train the predictor, then run the stylisation and the grouping measurement on the same pairs and
+images, all as described in the [usage guide](docs/usage.md). Every number above
 comes out of the scores files those scripts write. The test suite runs on synthetic data in under a
 minute and checks, among the rest, that one entity per side reproduces v0.1 bit for bit.

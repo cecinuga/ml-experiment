@@ -1,6 +1,6 @@
 """See what --bands does on one image: the bands themselves, what each band's map changes, and settings side by side.
 
-  uv run scripts/inspect_bands.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+  uv run scripts/inspect_bands.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
   uv run scripts/inspect_bands.py --image photo.jpg --style painting.jpg --bands 0 2 8
   uv run scripts/inspect_bands.py --video ... --style ... --bands 0 2 8 --bands 0 4 16 --alpha 0.3 0.6 0.9
   uv run scripts/inspect_bands.py --video ... --style ... --frame 60 --fit-frames 240   # maps fitted like stylize.py
