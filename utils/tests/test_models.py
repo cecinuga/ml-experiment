@@ -1,9 +1,9 @@
 import torch
 
-from stwm.decoder import CausalDecoder
-from stwm.dynamics import Dynamics
-from stwm.encoders import JEPAEncoder, LatentStats, build_encoder
-from stwm.nn import BlurPool, count_params
+from stwm_utils.decoder import CausalDecoder
+from stwm_utils.dynamics import Dynamics
+from stwm_utils.encoders import JEPAEncoder, LatentStats, build_encoder
+from stwm_utils.nn import BlurPool, count_params
 
 
 def test_decoder_shapes_and_grey_start():

@@ -64,6 +64,14 @@ def _resize_short(img: np.ndarray, short: int) -> np.ndarray:
     return cv2.resize(img, (max(1, round(w * s)), max(1, round(h * s))), interpolation=interp)
 
 
+def crop_to_multiple(frames: np.ndarray, m: int) -> np.ndarray:
+    """Centre-crop images (..., H, W, 3) so that H and W are multiples of m."""
+    h, w = frames.shape[-3:-1]
+    h2, w2 = h - h % m, w - w % m
+    y0, x0 = (h - h2) // 2, (w - w2) // 2
+    return frames[..., y0:y0 + h2, x0:x0 + w2, :]
+
+
 def read_video(path: str | Path, short: int | None = None, max_frames: int = 10_000, frame_step: int = 1,
                start: int = 0) -> tuple[list[np.ndarray], float]:
     """RGB uint8 frames (optionally resized to a short side) and the frame rate of what was returned."""

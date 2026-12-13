@@ -82,6 +82,11 @@ two sets of statistics the transport map is fitted, once for the whole clip. In 
 frame's latents are moved by the map, the causal decoder D renders them, and a final colour map in
 Lab space finishes the palette.
 
+Only the transfer step and its multi-band experiment are specific to this version. The encoder, the
+decoder, the transport formula, the colour finish, the data handling, the scores and the training
+stages are shared with later versions in one common package, [utils](../utils), so that a fix or a
+speed-up there reaches every version at once, and a checkpoint trained here works in the next one.
+
 ### 1. The encoder: frozen, self-supervised and colour-aware
 
 A world-model latent space has to come from somewhere, and training one from scratch is the

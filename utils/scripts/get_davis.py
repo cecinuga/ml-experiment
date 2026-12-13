@@ -1,9 +1,10 @@
 """Download DAVIS 2017 clips into data/train/videos as MJPG .avi. Standalone: needs only numpy and OpenCV.
+Run it from an STWM version's folder: the data folders are relative to where it runs.
 
-  python scripts/get_davis.py                                  # 12 calm clips -> data/train/videos
-  python scripts/get_davis.py --count 30                       # 30 clips: the 12 calm ones, then A to Z
-  python scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos   # a test set
-  python scripts/get_davis.py --list                           # names of all 90 clips
+  python ../utils/scripts/get_davis.py                                  # 12 calm clips -> data/train/videos
+  python ../utils/scripts/get_davis.py --count 30                       # 30 clips: the 12 calm ones, then A to Z
+  python ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos   # a test set
+  python ../utils/scripts/get_davis.py --list                           # names of all 90 clips
 
 DAVIS (Pont-Tuset et al., davischallenge.org) is for research use; see its site for terms.
 """

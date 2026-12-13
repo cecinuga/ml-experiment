@@ -17,7 +17,6 @@ from __future__ import annotations
 import hashlib
 import logging
 import urllib.request
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +24,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .metrics import _warp
+from .flow import ClipFlow, dis_clip_flow, warp  # noqa: F401  (ClipFlow, dis_clip_flow: re-exported)
 
 log = logging.getLogger(__name__)
 
@@ -69,61 +68,6 @@ def _batches(frames: np.ndarray, n: int):
 
 # ---------------------------------------------------------------------------------------------- time
 
-@dataclass
-class ClipFlow:
-    """Flow between neighbouring frames of a source clip: flows[t] moves frame t to t + 1 (pixels, (H, W, 2)),
-    valid[t] marks the pixels of frame t that stay visible in t + 1 with a trustworthy flow."""
-    flows: list[np.ndarray]
-    valid: list[np.ndarray]
-    source: str
-    _chains: dict = field(default_factory=dict, repr=False)
-
-    def chain(self, gap: int) -> list[tuple[np.ndarray, np.ndarray]]:
-        """For each t, the flow from frame t to t + gap and its visible pixels, by chaining one-frame flows.
-
-        Step j samples flow j at where step j - 1 landed (bilinear) and adds it; a pixel drops out as
-        soon as it lands on an occluded or invalid pixel (nearest) or leaves the frame. Cached per gap.
-        """
-        if gap not in self._chains:
-            out = []
-            h, w = self.flows[0].shape[:2]
-            gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
-            for t in range(len(self.flows) - gap + 1):
-                fl, ok = self.flows[t].astype(np.float32), self.valid[t].copy()
-                for j in range(1, gap):
-                    nxt = self.flows[t + j].astype(np.float32)
-                    x, y = gx + fl[..., 0], gy + fl[..., 1]
-                    ok &= _inside(x, y, w, h)
-                    ok &= _sample(self.valid[t + j].astype(np.float32), fl, nearest=True) > 0.5
-                    fl = fl + _warp(nxt, fl)
-                ok &= _inside(gx + fl[..., 0], gy + fl[..., 1], w, h)
-                out.append((fl, ok))
-            self._chains[gap] = out
-        return self._chains[gap]
-
-
-def _inside(x: np.ndarray, y: np.ndarray, w: int, h: int) -> np.ndarray:
-    return (x >= 0) & (x <= w - 1) & (y >= 0) & (y <= h - 1)
-
-
-def _sample(img: np.ndarray, fl: np.ndarray, nearest: bool = False) -> np.ndarray:
-    """img sampled where the flow points (nearest or bilinear)."""
-    import cv2
-
-    h, w = fl.shape[:2]
-    gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
-    return cv2.remap(img, gx + fl[..., 0], gy + fl[..., 1], cv2.INTER_NEAREST if nearest else cv2.INTER_LINEAR,
-                     borderMode=cv2.BORDER_REPLICATE)
-
-
-def dis_clip_flow(src: np.ndarray) -> ClipFlow:
-    """DIS flow of an RGB uint8 clip with the forward-backward visibility check (the flicker metric's flow)."""
-    from .metrics import source_flows
-
-    pairs = source_flows(list(src))
-    return ClipFlow([f for f, _ in pairs], [m for _, m in pairs], "DIS")
-
-
 def warping_error(frames: np.ndarray, cf: ClipFlow, gap: int = 1) -> float:
     """Warping error of RGB uint8 frames (T, H, W, 3) at a gap: mean over t of the squared RGB distance
     (pixels in [0, 1], summed over channels) between frame t and frame t + gap warped back, over visible pixels.
@@ -133,7 +77,7 @@ def warping_error(frames: np.ndarray, cf: ClipFlow, gap: int = 1) -> float:
         if t + gap >= len(frames) or not ok.any():
             continue
         a = frames[t].astype(np.float32) / 255
-        b = _warp(frames[t + gap].astype(np.float32) / 255, fl)
+        b = warp(frames[t + gap].astype(np.float32) / 255, fl)
         errs.append(float(((a - b) ** 2).sum(-1)[ok].mean()))
     return float(np.mean(errs)) if errs else float("nan")
 

@@ -8,6 +8,7 @@ CCPL, CAP-VSTNet) run with their authors' code and are read back from folders by
   colour      MKL colour transfer alone (Pitie and Kokaram, 2007), STWM's own colour finish: how much of a
               style score is colour only
   stwm-a0     STWM at alpha 0 with no colour finish: encoder then decoder, the decoder's own losses
+              (model_method, which wraps any STWM version)
   adain       AdaIN (Huang and Belongie, ICCV 2017), frame by frame: matches each VGG channel's mean and
               standard deviation, i.e. STWM's Gaussian transport restricted to diagonal covariances
 """
@@ -19,7 +20,7 @@ import torch
 import torch.nn as nn
 
 from .judges import _batches, fetch, vgg_normalised
-from .transfer import mkl_colour_uint8
+from .colour import mkl_colour_uint8
 
 
 def identity(src: np.ndarray, style: np.ndarray) -> np.ndarray:
@@ -30,10 +31,11 @@ def colour_only(src: np.ndarray, style: np.ndarray) -> np.ndarray:
     return mkl_colour_uint8(src, style, beta=1.0)
 
 
-def stwm_method(model, alpha: float, colour: float | None = None, bands: list[float] | None = None):
-    """STWM at one alpha (colour finish as in stylize.py: None = same as alpha)."""
+def model_method(model, alpha: float, colour: float | None = None, **options):
+    """An STWM model (any version) at one alpha: colour finish as in stylize.py (None = same as alpha), and
+    the version's own options (v0.1: bands; v0.2: entities, ...) passed on to its `stylize`."""
     def run(src: np.ndarray, style: np.ndarray) -> np.ndarray:
-        return model.stylize(src, style, alpha=alpha, colour=colour, bands=bands).frames
+        return model.stylize(src, style, alpha=alpha, colour=colour, **options).frames
     return run
 
 

@@ -1,6 +1,8 @@
 """Configuration: dataclasses with defaults, a TOML file on top, `--set key=value` on top of that.
 
-Every value ends up in the dashboard's Hyperparameters tab and inside each checkpoint.
+Every value ends up in the dashboard's Hyperparameters tab and inside each checkpoint. `Config`
+holds the sections every STWM version shares; a version that needs more subclasses it, adds its
+sections as fields, and passes its class to `load_config`.
 """
 
 from __future__ import annotations
@@ -168,9 +170,12 @@ def _coerce(v: Any, cur: Any, key: str) -> Any:
     return v
 
 
-def load_config(path: str | Path | None = None, overrides: list[str] | None = None) -> Config:
-    """Defaults, then the TOML file, then each "section.key=value" override (values read as Python literals)."""
-    cfg = Config()
+def load_config(path: str | Path | None = None, overrides: list[str] | None = None, cls: type = Config):
+    """Defaults, then the TOML file, then each "section.key=value" override (values read as Python literals).
+
+    cls: the config dataclass to fill, Config or a version's subclass that adds its own sections.
+    """
+    cfg = cls()
     if path:
         with open(path, "rb") as f:
             _merge(cfg, tomllib.load(f))

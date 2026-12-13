@@ -6,16 +6,17 @@ on disk. ``hub_file`` asks the local cache first and returns the file without to
 the network; only a file that is not on disk yet is downloaded (once), with the access
 token from the environment.
 
-Settings come from environment variables, which ``load_env`` fills in from the
-project's ``.env`` (a variable already set in the shell wins over the file):
+Settings come from environment variables, which ``load_env`` fills in from a ``.env``
+file (a variable already set in the shell wins over the file). Each STWM version keeps
+its own ``.env`` next to its pyproject.toml and loads it when its ``stwm`` package is imported:
 
   HF_TOKEN       Hugging Face access token, https://huggingface.co/settings/tokens. Needed
                  for gated or private repos; on public ones it lifts the anonymous rate limit.
   HF_HUB_CACHE   where downloaded weights are kept (default: ~/.cache/huggingface/hub).
 
 ``huggingface_hub`` reads HF_HUB_CACHE once, when it is first imported, so ``load_env``
-runs when the ``stwm`` package is imported and this module imports huggingface_hub
-only inside its functions.
+must run before that: the version's ``stwm/__init__.py`` calls it, and this module imports
+huggingface_hub only inside its functions.
 """
 
 from __future__ import annotations
@@ -26,11 +27,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-ENV_FILE = PROJECT_ROOT / ".env"
-
-
-def load_env(path: str | Path = ENV_FILE) -> bool:
+def load_env(path: str | Path) -> bool:
     """Load KEY=value lines from `path` into os.environ without overriding variables already set.
 
     Returns whether the file existed: a missing .env is fine (anonymous access to public repos).

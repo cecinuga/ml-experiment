@@ -13,7 +13,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .transfer import rgb_to_lab
+from .colour import rgb_to_lab
+from .flow import source_flows, warp
 
 
 def psnr(x: torch.Tensor, y: torch.Tensor) -> float:
@@ -91,50 +92,7 @@ def transfer_scores(out: np.ndarray, src: np.ndarray, style: np.ndarray) -> tupl
     return rel_warp(list(out), list(src)), edges, colour_closed(out, src, style)
 
 
-# ---------------------------------------------------------------------------- flicker (OpenCV)
-
-_DIS = None
-
-
-def _flow(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """DIS optical flow from RGB frame a to b, (H, W, 2) in pixels."""
-    import cv2
-
-    global _DIS
-    if _DIS is None:
-        _DIS = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
-    ga = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY)
-    gb = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY)
-    return _DIS.calc(ga, gb, None)
-
-
-def _warp(img: np.ndarray, fl: np.ndarray) -> np.ndarray:
-    """Sample img where the flow points: out[y, x] = img[y + fl_y, x + fl_x] (bilinear, edges replicated)."""
-    import cv2
-
-    h, w = fl.shape[:2]
-    gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
-    return cv2.remap(img, gx + fl[..., 0], gy + fl[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-
-
-def _visible(f_ab: np.ndarray, f_ba: np.ndarray) -> np.ndarray:
-    """Pixels where forward and backward flow agree and the flow lands inside the frame (not occluded)."""
-    back = _warp(f_ba, f_ab)
-    lhs = ((f_ab + back) ** 2).sum(-1)
-    rhs = 0.01 * ((f_ab**2).sum(-1) + (back**2).sum(-1)) + 0.5
-    h, w = f_ab.shape[:2]
-    gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
-    x, y = gx + f_ab[..., 0], gy + f_ab[..., 1]
-    return (lhs < rhs) & (x >= 0) & (x <= w - 1) & (y >= 0) & (y <= h - 1)
-
-
-def source_flows(src: list[np.ndarray]) -> list[tuple[np.ndarray, np.ndarray]]:
-    """(forward flow t -> t+1, visibility mask) for each neighbouring pair of RGB uint8 source frames."""
-    out = []
-    for t in range(len(src) - 1):
-        f_ab, f_ba = _flow(src[t], src[t + 1]), _flow(src[t + 1], src[t])
-        out.append((f_ab, _visible(f_ab, f_ba)))
-    return out
+# ---------------------------------------------------------------------------- flicker (OpenCV, flow.py)
 
 
 def _warp_stats(frames, flows) -> tuple[float, float]:
@@ -144,7 +102,7 @@ def _warp_stats(frames, flows) -> tuple[float, float]:
         if not m.any():
             continue
         a = frames[t].astype(np.float32)
-        back = _warp(frames[t + 1].astype(np.float32), f_ab)
+        back = warp(frames[t + 1].astype(np.float32), f_ab)
         errs.append(float(((a - back) ** 2).mean(-1)[m].mean()))
         gy, gx = np.gradient(a, axis=(0, 1))
         grads.append(float((gx**2 + gy**2).mean(-1)[m].mean()))

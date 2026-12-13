@@ -6,10 +6,11 @@ import numpy as np
 import pytest
 import torch
 
-from stwm.decoder import CausalDecoder
-from stwm.encoders import LatentStats, build_encoder
+from stwm.bands import band_sigmas, gaussian_blur
 from stwm.pipeline import STWM
-from stwm.transfer import band_sigmas, gaussian_blur, ot_from_stats
+from stwm_utils.decoder import CausalDecoder
+from stwm_utils.encoders import LatentStats, build_encoder
+from stwm_utils.transfer import ot_from_stats
 
 
 def test_band_sigmas_sorts_and_checks():

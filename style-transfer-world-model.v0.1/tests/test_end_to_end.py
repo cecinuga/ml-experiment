@@ -1,13 +1,14 @@
-"""The whole STWM path on synthetic data in a few seconds: train D briefly, then stylise."""
+"""The whole STWM path on synthetic data in a few seconds: train D briefly, then stylise.
+(The dynamics and JEPA stages are tested with the shared code, in ../utils/tests.)"""
 
 import json
 from pathlib import Path
 
 import numpy as np
 
-from stwm.config import load_config
 from stwm.pipeline import STWM
-from stwm.train import train_decoder, train_dynamics, train_jepa
+from stwm_utils.config import load_config
+from stwm_utils.training import train_decoder
 
 ROOT = Path(__file__).resolve().parents[1]  # configs/ is read relative to the project folder
 
@@ -43,14 +44,3 @@ def test_decoder_stage_then_stylize(tmp_path, monkeypatch):
     cfg2 = smoke_cfg(tmp_path, **{"decoder.steps": 9})
     train_decoder(cfg2, resume=str(best.parent / "last.pt"))
     assert len(list((tmp_path / "runs").iterdir())) == 1
-
-
-def test_dynamics_and_jepa_stages_run(tmp_path, monkeypatch):
-    monkeypatch.chdir(ROOT)
-    cfg = smoke_cfg(tmp_path)
-    assert train_dynamics(cfg).exists()
-    out = train_jepa(cfg)
-    assert out.exists()
-    # the trained JEPA encoder plugs into the decoder stage
-    cfg = smoke_cfg(tmp_path, **{"encoder.kind": "jepa", "encoder.checkpoint": str(out), "decoder.widths": "[256, 64, 32, 16]"})
-    assert train_decoder(cfg).exists()

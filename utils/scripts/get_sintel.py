@@ -1,9 +1,10 @@
 """Download MPI Sintel training clips with their ground-truth optical flow, for benchmark.py. Needs numpy and OpenCV.
+Run it from an STWM version's folder: the data folders are relative to where it runs.
 
-  python scripts/get_sintel.py                          # the 10 benchmark clips -> data/bench/sintel
-  python scripts/get_sintel.py --sequences all          # all 23 training sequences (1,064 frames)
-  python scripts/get_sintel.py --sequences alley_2 market_2 --frames 20
-  python scripts/get_sintel.py --list                   # the names of all sequences
+  python ../utils/scripts/get_sintel.py                          # the 10 benchmark clips -> data/bench/sintel
+  python ../utils/scripts/get_sintel.py --sequences all          # all 23 training sequences (1,064 frames)
+  python ../utils/scripts/get_sintel.py --sequences alley_2 market_2 --frames 20
+  python ../utils/scripts/get_sintel.py --list                   # the names of all sequences
 
 MPI Sintel (Butler et al., sintel.is.tue.mpg.de): see the README inside each archive for its terms.
 """

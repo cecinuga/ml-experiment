@@ -15,8 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from stwm.config import load_config  # noqa: E402
-from stwm.train import train_decoder, train_dynamics, train_jepa  # noqa: E402
+import stwm  # noqa: E402,F401  (loads .env and finds ../utils when it is not installed)
+from stwm_utils.config import load_config  # noqa: E402
+from stwm_utils.training import train_decoder, train_dynamics, train_jepa  # noqa: E402
 
 
 def main() -> None:

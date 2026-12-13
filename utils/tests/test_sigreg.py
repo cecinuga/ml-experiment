@@ -1,6 +1,6 @@
 import torch
 
-from stwm.sigreg import SIGReg, effective_rank
+from stwm_utils.sigreg import SIGReg, effective_rank
 
 
 def test_sigreg_separates_gaussian_from_collapse():

@@ -1,8 +1,8 @@
 import numpy as np
 import torch
 
-from stwm.config import load_config
-from stwm.data import ClipSampler, fixed_clips, make_synthetic, move_still, split_data
+from stwm_utils.config import load_config
+from stwm_utils.data import ClipSampler, fixed_clips, make_synthetic, move_still, split_data
 
 
 def test_synthetic_split_and_clips(tmp_path):

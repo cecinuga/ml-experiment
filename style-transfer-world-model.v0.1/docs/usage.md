@@ -23,10 +23,10 @@ uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenC
 cp .env.example .env                         # optional: a Hugging Face token (Setup, below)
 
 # training data, then a test set that training never sees (--exclude skips what data/train already has)
-uv run scripts/get_davis.py                  # 12 calm DAVIS clips -> data/train/videos
-uv run scripts/get_paintings.py              # 600 public-domain paintings -> data/train/paintings
-uv run scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos
-uv run scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
+uv run ../utils/scripts/get_davis.py         # 12 calm DAVIS clips -> data/train/videos
+uv run ../utils/scripts/get_paintings.py     # 600 public-domain paintings -> data/train/paintings
+uv run ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos
+uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
 
 uv run trainboard serve --logdir runs        # the dashboard, in a second terminal -> http://localhost:6006
 uv run scripts/train.py decoder              # the only training STWM needs (8 to 11 h on a 4-core CPU)
@@ -53,7 +53,7 @@ With an NVIDIA GPU, delete the two `pytorch-cpu` lines under `[tool.uv.sources]`
 (`--set run.device=cuda` for training and evaluation).
 
 The frozen encoder's weights (about 110 MB) are downloaded from the Hugging Face hub the first
-time they are needed, then read from the local cache with no network request (`stwm/hub.py`).
+time they are needed, then read from the local cache with no network request (`stwm_utils/hub.py` in `../utils`).
 Two optional settings, read from `.env` (a variable already set in the shell wins over the file):
 
 | Variable | What it does |
@@ -79,12 +79,12 @@ data/test/videos,  data/test/paintings    test set (data.test_video_dirs, data.t
 ```
 
 ```bash
-uv run scripts/get_davis.py                    # 12 calm DAVIS 2017 clips -> data/train/videos
-uv run scripts/get_davis.py --count 40         # 40 clips: the 12 calm ones first, then A to Z (90 in total)
-uv run scripts/get_paintings.py --count 600    # public-domain paintings -> data/train/paintings
-uv run scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos            # test set
-uv run scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
-uv run scripts/get_davis.py --list             # the names of all clips
+uv run ../utils/scripts/get_davis.py                    # 12 calm DAVIS 2017 clips -> data/train/videos
+uv run ../utils/scripts/get_davis.py --count 40         # 40 clips: the 12 calm ones first, then A to Z (90 in total)
+uv run ../utils/scripts/get_paintings.py --count 600    # public-domain paintings -> data/train/paintings
+uv run ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos            # test set
+uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
+uv run ../utils/scripts/get_davis.py --list             # the names of all clips
 ```
 
 | `get_davis.py` | Default | What it does |
@@ -134,7 +134,7 @@ uv run scripts/train.py decoder --set decoder.batch_clips=4        # half the me
 
 | Option | Default | What it does |
 |---|---|---|
-| `--config PATH` | `configs/stwm.toml` | the config; every key and its default is in `stwm/config.py` |
+| `--config PATH` | `configs/stwm.toml` | the config; every key and its default is in `stwm_utils/config.py` (in `../utils`) |
 | `--set KEY=VALUE` | | override one config value (repeatable), e.g. `--set decoder.lr=5e-4` |
 | `--resume PATH` | | continue from a `last.pt` of the same stage, in the same dashboard run |
 | `--decoder PATH` | `checkpoints/decoder.pt` | `dynamics` only: reuse this decoder's latent statistics |
@@ -330,8 +330,8 @@ compared with. `get_sintel.py` downloads the clips. Commands, scores, options an
 hours on a CPU for the full run) are in the [benchmark guide](benchmark.md).
 
 ```bash
-uv run scripts/get_sintel.py                   # 10 Sintel clips with flow and occlusion maps
-uv run scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
+uv run ../utils/scripts/get_sintel.py          # 10 Sintel clips with flow and occlusion maps
+uv run ../utils/scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
 uv run scripts/benchmark.py --time-judges 8    # how long the full run would take on this machine
 uv run scripts/benchmark.py                    # the full run -> outputs/bench (summary.md, pareto.png)
 ```
@@ -351,12 +351,12 @@ run the figures come from. The same steps as commands:
 uv sync --extra dev
 
 # training data: 60 DAVIS clips (the 12 calm ones, then A to Z) and 600 paintings
-uv run scripts/get_davis.py --count 60
-uv run scripts/get_paintings.py --count 600
+uv run ../utils/scripts/get_davis.py --count 60
+uv run ../utils/scripts/get_paintings.py --count 600
 
 # test set, disjoint from the training data: 6 clips, 12 paintings
-uv run scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos
-uv run scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
+uv run ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos
+uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
 
 uv run trainboard serve --logdir runs          # second terminal, http://localhost:6006
 uv run scripts/train.py decoder                # configs/stwm.toml: 20,000 steps, seed 0
@@ -398,13 +398,13 @@ about 2.3 MB per 480p frame and band; 1024 MB by default, so about 440 frames at
 kept, and the second pass only transports and decodes; a longer clip is encoded again instead, so
 it never sits in memory as latents. Three other details keep it fast, none of which changes the
 result beyond float rounding: the encoder's GRN layers are swapped for an equivalent that is about
-2x faster on a CPU (`FastGRN` in `stwm/nn.py`), the decoder runs channels-last, and frames are
+2x faster on a CPU (`FastGRN` in `stwm_utils/nn.py`), the decoder runs channels-last, and frames are
 encoded 2 at a time (`--chunk`: on 4 cores, 8 at a time costs about 1.1 GB more at the same speed).
 Before these, the same clip took 0.72 s per frame.
 
 Memory: about 1.5 GB peak RAM for a 24-frame 480p clip and 1.9 GB for 96 frames: it grows by
 about 5 MB per 480p frame (the frames themselves and the cached latents). The Lab colour finish
-fits and applies its map a few frames at a time (`mkl_colour_uint8` in `stwm/transfer.py`); when it
+fits and applies its map a few frames at a time (`mkl_colour_uint8` in `stwm_utils/colour.py`); when it
 worked on the whole clip at once in float64 it cost about 43 MB per 480p frame, and the same
 clips peaked at 3.2 and 6.0 GB.
 

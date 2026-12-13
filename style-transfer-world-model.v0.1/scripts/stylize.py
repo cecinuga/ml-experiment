@@ -20,27 +20,15 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from stwm.data import read_image, read_video, write_image, write_video  # noqa: E402
-from stwm.hub import hf_token  # noqa: E402
-from stwm.metrics import transfer_scores  # noqa: E402
-from stwm.nn import count_params  # noqa: E402
-from stwm.pipeline import CACHE_MB, CHUNK, STWM, crop_to_multiple  # noqa: E402
-from stwm.train import grid_image  # noqa: E402
-from stwm.transfer import band_sigmas, lam_to_alpha, rho_to_alpha  # noqa: E402
+from stwm.bands import band_sigmas  # noqa: E402  (importing stwm also finds ../utils when it is not installed)
+from stwm.pipeline import CACHE_MB, CHUNK, STWM  # noqa: E402
+from stwm_utils.data import crop_to_multiple, read_image, read_video, write_image, write_video  # noqa: E402
+from stwm_utils.hub import hf_token  # noqa: E402
+from stwm_utils.metrics import transfer_scores  # noqa: E402
+from stwm_utils.nn import count_params  # noqa: E402
+from stwm_utils.scripting import add_strength_args, alphas_from_args, contact_sheet, mib, setup_logging  # noqa: E402
 
 log = logging.getLogger("stylize")
-
-
-def setup_logging(level: str) -> None:
-    """Timestamped logs from this script, the stwm package and timm at `level`; other libraries (HTTP) at WARNING."""
-    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
-                        datefmt="%H:%M:%S")
-    for name in ("stylize", "stwm", "timm"):
-        logging.getLogger(name).setLevel(level)
-
-
-def mib(path: Path) -> str:
-    return f"{path.stat().st_size / 2**20:.1f} MiB"
 
 
 def main() -> None:
@@ -61,20 +49,7 @@ def main() -> None:
     io.add_argument("--max-frames", type=int, default=240, metavar="N",
                     help="stylise at most the first N frames (default: %(default)s)")
 
-    strength = p.add_argument_group("style strength", "--alpha, --lam, --rho and --sweep set the same knob: "
-                                    "give at most one")
-    k = strength.add_mutually_exclusive_group()
-    k.add_argument("--alpha", type=float, default=0.6, metavar="A",
-                   help="position on the transport path: 0 = the input, 1 = the style's statistics "
-                        "(default: %(default)s)")
-    k.add_argument("--lam", type=float, metavar="L",
-                   help="trade-off weight lambda of L_v + lambda L_s; alpha = lam / (1 + lam)")
-    k.add_argument("--rho", type=float, metavar="R",
-                   help="share of the (squared) style distance to close; alpha = 1 - sqrt(1 - rho)")
-    k.add_argument("--sweep", type=float, nargs="+", metavar="A",
-                   help="several alphas, one output each, all on one contact sheet")
-    strength.add_argument("--colour", type=float, default=None, metavar="B",
-                          help="strength of the Lab colour finish, 0 to 1 (default: the same as alpha)")
+    add_strength_args(p)
 
     tr = p.add_argument_group("transfer")
     tr.add_argument("--bands", type=float, nargs="+", default=None, metavar="SIGMA",
@@ -110,8 +85,7 @@ def main() -> None:
     setup_logging(a.log_level)
     t_start = time.perf_counter()
 
-    alphas = a.sweep or [lam_to_alpha(a.lam) if a.lam is not None else rho_to_alpha(a.rho) if a.rho is not None else a.alpha]
-    knob = "sweep" if a.sweep else "lam" if a.lam is not None else "rho" if a.rho is not None else "alpha"
+    alphas, knob = alphas_from_args(a)
     log.info("video %s | style %s | alpha %s (from --%s) | colour %s | bands %s | device %s", a.video, a.style,
              ", ".join(f"{x:.2f}" for x in alphas), knob, "= alpha" if a.colour is None else f"{a.colour:.2f}",
              "one (no split)" if a.bands is None else "blur sigmas " + " ".join(f"{x:g}" for x in sigmas), a.device)
@@ -184,14 +158,8 @@ def main() -> None:
         if flicker > 1.3:
             log.warning("alpha %.2f: flicker %.3f is above the 1.3 gate", alpha, flicker)
 
-    h = sheet_rows[0][0].shape[0]
-    thumb = np.zeros_like(sheet_rows[0][0])
-    import cv2
-
-    st = cv2.resize(style, (int(style.shape[1] * h / style.shape[0]), h))[:, : thumb.shape[1]]
-    thumb[:, : st.shape[1]] = st
     sheet, scores = out_dir / f"{stem}__sheet.png", out_dir / f"{stem}__scores.json"
-    write_image(sheet, grid_image([[thumb] + r for r in sheet_rows]))
+    write_image(sheet, contact_sheet(style, sheet_rows))
     scores.write_text(json.dumps(report, indent=2))
     log.info("contact sheet: %s  (rows: input, then each alpha; left: the style)", sheet)
     log.info("scores: %s", scores)

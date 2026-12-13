@@ -15,7 +15,7 @@ a 4-core CPU busy, so bigger batches add no speed, only memory: 8 frames at a ti
 
 With ``bands`` (multi-band transfer) the latent is first split into frequency bands by
 encoding blurred copies of the frames; each band gets its own map, and the moved bands
-are summed before the decoder (stwm/transfer.py explains why that keeps coherence).
+are summed before the decoder (stwm/bands.py explains why that keeps coherence).
 """
 
 from __future__ import annotations
@@ -27,35 +27,16 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .data import to_tensor, to_uint8
-from .decoder import CausalDecoder
-from .encoders import Encoder, LatentStats, build_encoder
-from .transfer import GaussianOT, band_sigmas, gaussian_blur, mkl_colour_uint8, ot_from_stats
+from stwm_utils.colour import mkl_colour_uint8
+from stwm_utils.data import crop_to_multiple, to_tensor, to_uint8
+from stwm_utils.decoder import CausalDecoder
+from stwm_utils.encoders import Encoder, LatentStats, build_encoder
+from stwm_utils.transfer import GaussianOT, StreamingGaussian, ot_from_stats
+
+from .bands import band_sigmas, gaussian_blur
 
 CHUNK = 2           # frames per encoder batch (see the module docstring)
 CACHE_MB = 1024     # largest float16 latent cache that skips the second encoding pass
-
-
-class StreamingGaussian:
-    """Running mean and covariance of latent vectors, accumulated in float64."""
-
-    def __init__(self, c: int):
-        self.n = 0
-        self.s1 = torch.zeros(c, dtype=torch.float64)
-        self.s2 = torch.zeros(c, c, dtype=torch.float64)
-
-    def add(self, z: torch.Tensor) -> None:
-        """Count every position of latent maps (..., C, h, w) as one C-dimensional sample."""
-        x = z.movedim(-3, -1).reshape(-1, z.shape[-3]).double()
-        self.n += x.shape[0]
-        self.s1 += x.sum(0)
-        self.s2 += x.T @ x
-
-    def result(self) -> tuple[torch.Tensor, torch.Tensor]:
-        """Mean (C,) and unbiased covariance (C, C), symmetrised against rounding."""
-        mu = self.s1 / self.n
-        S = (self.s2 - self.n * torch.outer(mu, mu)) / max(1, self.n - 1)
-        return mu, (S + S.T) / 2
 
 
 def latent_cache_mb(n_frames: int, height: int, width: int, channels: int, stride: int,
@@ -63,14 +44,6 @@ def latent_cache_mb(n_frames: int, height: int, width: int, channels: int, strid
     """MB needed to keep a clip's latents in float16: one map per band, plus the finer detail if sigmas[0] > 0."""
     maps = len(sigmas) + (sigmas[0] != 0)
     return n_frames * maps * channels * (height // stride) * (width // stride) * 2 / 2**20
-
-
-def crop_to_multiple(frames: np.ndarray, m: int) -> np.ndarray:
-    """Centre-crop images (..., H, W, 3) so that H and W are multiples of m."""
-    h, w = frames.shape[-3:-1]
-    h2, w2 = h - h % m, w - w % m
-    y0, x0 = (h - h2) // 2, (w - w2) // 2
-    return frames[..., y0:y0 + h2, x0:x0 + w2, :]
 
 
 @dataclass

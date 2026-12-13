@@ -1,8 +1,9 @@
 """Download public-domain paintings from the Art Institute of Chicago's open API into data/train/paintings.
+Run it from an STWM version's folder: the data folders are relative to where it runs.
 
-  uv run scripts/get_paintings.py                 # 600 paintings, 843 px wide
-  uv run scripts/get_paintings.py --count 1500    # paintings already there count: only the difference is fetched
-  uv run scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings  # a test set
+  uv run ../utils/scripts/get_paintings.py                 # 600 paintings, 843 px wide
+  uv run ../utils/scripts/get_paintings.py --count 1500    # paintings already there count: only the difference is fetched
+  uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings  # a test set
 
 Only works the API marks public domain (CC0 images) and of type "Painting"; SOURCES.csv in the
 output folder lists the title, artist and id of every image. Any folder of images works too.

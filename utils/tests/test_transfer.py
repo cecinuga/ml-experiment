@@ -4,9 +4,9 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from stwm.pipeline import StreamingGaussian
-from stwm.transfer import (fit_gaussian, fit_ot, lam_to_alpha, mkl_colour, ot_from_stats, rgb_to_lab, rho_to_alpha,
-                           w2_gaussian)
+from stwm_utils.colour import mkl_colour, rgb_to_lab
+from stwm_utils.transfer import (StreamingGaussian, cap_gain, fit_gaussian, fit_ot, lam_to_alpha, ot_from_stats,
+                                 rho_to_alpha, w2_gaussian)
 
 
 def gaussian_map(c=8, h=32, w=32, seed=0, scale=1.0, shift=0.0):
@@ -79,3 +79,20 @@ def test_mkl_colour_full_strength_gives_style_lab_statistics():
     lo, ls = rgb_to_lab(out).reshape(-1, 3), rgb_to_lab(style).reshape(-1, 3)
     assert np.allclose(lo.mean(0), ls.mean(0), atol=1.5)
     assert np.allclose(mkl_colour(frames, style, beta=0.0), frames)
+
+
+def test_gain_cap_bounds_the_path_and_keeps_the_moved_mean():
+    content, style = gaussian_map(seed=1, scale=0.3), gaussian_map(seed=2, scale=2.0, shift=1.5)
+    ot = fit_ot(content, style)
+    alpha = 0.7
+    assert ot.gain(alpha) > 2.0                                   # the style is much wider than the clip
+    free, capped = ot.apply(content, alpha), ot.apply(content, alpha, max_gain=2.0)
+    P = ot.path_matrix(alpha, max_gain=2.0)
+    assert float(torch.linalg.matrix_norm(P, ord=2)) <= 2.0 + 1e-9
+    # the mean moves exactly as without the cap; only the spread around it is limited
+    mean = lambda z: z.double().mean(dim=(0, 2, 3))  # noqa: E731
+    assert torch.allclose(mean(capped), mean(free), atol=1e-5)
+    # a cap above the largest gain changes nothing, and None is the uncapped path itself
+    assert torch.allclose(ot.apply(content, alpha, max_gain=ot.gain(alpha) + 1), free, atol=1e-5)
+    assert torch.equal(ot.apply(content, alpha, max_gain=None), free)
+    assert torch.equal(cap_gain(P, None), P) and torch.equal(cap_gain(P, math.inf), P)

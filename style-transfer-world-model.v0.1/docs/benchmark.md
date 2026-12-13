@@ -10,8 +10,8 @@ its own flow network, resolution, frames and scaling): run the other methods her
 Part of the [usage guide](usage.md). Run from the `style-transfer-world-model.v0.1` folder:
 
 ```bash
-uv run scripts/get_sintel.py                   # 10 Sintel clips with flow and occlusion maps -> data/bench/sintel
-uv run scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
+uv run ../utils/scripts/get_sintel.py          # 10 Sintel clips with flow and occlusion maps -> data/bench/sintel
+uv run ../utils/scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
 uv run scripts/benchmark.py --time-judges 8    # seconds per frame of every method and judge, and the full run's hours
 uv run scripts/benchmark.py                    # STWM at 5 alphas, the 3 anchors, AdaIN -> outputs/bench
 uv run scripts/benchmark.py --resume           # continue an interrupted run

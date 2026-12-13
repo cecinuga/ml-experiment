@@ -30,6 +30,7 @@ from .decoder import CausalDecoder
 from .dynamics import Dynamics
 from .encoders import Encoder, JEPAEncoder, LatentStats, build_encoder
 from .metrics import colour_closed, edge_corr, psnr, ssim
+from .scripting import grid_image
 from .sigreg import SIGReg, effective_rank
 from .transfer import fit_ot
 
@@ -87,11 +88,11 @@ def prepare_data(cfg: Config, log=print):
         vfiles = list_files(d.video_dirs, VIDEO_EXTS)
         pfiles = list_files(d.painting_dirs, IMAGE_EXTS)
         if not vfiles:
-            raise SystemExit(f"No videos found in {d.video_dirs}. Run scripts/get_davis.py or point "
+            raise SystemExit(f"No videos found in {d.video_dirs}. Run ../utils/scripts/get_davis.py or point "
                              f"data.video_dirs at a folder of videos.")
         if not pfiles:
             log(f"WARNING: no paintings in {d.painting_dirs}: training on video only. The decoder will "
-                f"then draw painted textures poorly (run scripts/get_paintings.py).")
+                f"then draw painted textures poorly (run ../utils/scripts/get_paintings.py).")
         videos = cache_videos(vfiles, d.cache_dir, d.frame_size, d.max_frames, log=log)
         paintings = cache_paintings(pfiles, d.cache_dir, d.painting_size, log=log)
     return split_data(videos, paintings, d.val_videos, d.val_paintings, cfg.run.seed)
@@ -216,18 +217,6 @@ def save_ckpt(path: Path, payload: dict) -> None:
     tmp = path.with_suffix(".tmp")
     torch.save(payload, tmp)
     os.replace(tmp, path)
-
-
-def grid_image(rows: list[list[np.ndarray]], pad: int = 4) -> np.ndarray:
-    """Tile equally sized RGB uint8 images into one picture with a light gutter."""
-    h, w = rows[0][0].shape[:2]
-    ncol = max(len(r) for r in rows)
-    out = np.full((len(rows) * (h + pad) + pad, ncol * (w + pad) + pad, 3), 235, np.uint8)
-    for i, r in enumerate(rows):
-        for j, im in enumerate(r):
-            y, x = pad + i * (h + pad), pad + j * (w + pad)
-            out[y:y + h, x:x + w] = im[:h, :w]
-    return out
 
 
 def describe_encoder(run, E: Encoder) -> None:
