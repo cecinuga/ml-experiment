@@ -1,9 +1,10 @@
-"""Download DAVIS 2017 clips into data/train/videos as MJPG .avi. Standalone: needs only numpy and OpenCV.
-Run it from an STWM version's folder: the data folders are relative to where it runs.
+"""Download DAVIS 2017 clips into datasets/davis/train/videos as MJPG .avi. Standalone: needs only numpy and OpenCV.
+By default it writes into the repository's datasets/ folder, wherever it runs; folders given on the
+command line are relative to where it runs (the examples below run from an STWM version's folder).
 
-  python ../utils/scripts/get_davis.py                                  # 12 calm clips -> data/train/videos
+  python ../utils/scripts/get_davis.py                                  # 12 calm clips -> datasets/davis/train/videos
   python ../utils/scripts/get_davis.py --count 30                       # 30 clips: the 12 calm ones, then A to Z
-  python ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos   # a test set
+  python ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos   # a test set
   python ../utils/scripts/get_davis.py --list                           # names of all 90 clips
 
 DAVIS (Pont-Tuset et al., davischallenge.org) is for research use; see its site for terms.
@@ -19,6 +20,10 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+
+# The repository's datasets/ folder (this file is utils/scripts/<name>.py), so the default output
+# does not depend on the folder the script is run from.
+DATASETS = Path(__file__).resolve().parents[2] / "datasets"
 
 URL = "https://data.vision.ee.ethz.ch/csergi/share/davis/DAVIS-2017-trainval-480p.zip"
 FPS = 24  # DAVIS frames are 24 fps
@@ -169,16 +174,16 @@ def main() -> None:
                        help="how many clips the output folder should hold: clips already there count, so a larger N "
                             "only adds the difference; the 12 calm clips come first, then the rest from A to Z")
     clips.add_argument("--exclude", nargs="+", default=[], metavar="DIR",
-                       help="skip every clip already in these folders, e.g. --exclude data/train/videos when "
+                       help="skip every clip already in these folders, e.g. --exclude ../datasets/davis/train/videos when "
                             "building a test set, so the two never share a clip")
     clips.add_argument("--list", action="store_true", help="print the names of all clips and exit")
     out = p.add_argument_group("output and source")
-    out.add_argument("--out", default="data/train/videos", metavar="DIR",
+    out.add_argument("--out", default=DATASETS / "davis" / "train" / "videos", metavar="DIR",
                      help="where the clips go (default: %(default)s)")
     out.add_argument("--quality", type=int, default=95, metavar="Q",
                      help="JPEG quality of each stored frame (default: %(default)s)")
     out.add_argument("--url", default=URL, help="the DAVIS 2017 480p zip (default: the official one)")
-    out.add_argument("--cache", default="data/davis", metavar="DIR",
+    out.add_argument("--cache", default=DATASETS / "davis" / "zip", metavar="DIR",
                      help="where the whole zip goes if the server does not do range requests (default: %(default)s)")
     args = p.parse_args()
 

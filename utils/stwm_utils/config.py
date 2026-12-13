@@ -27,12 +27,14 @@ class RunCfg:
 
 @dataclass
 class DataCfg:
+    # Paths are relative to the version folder the scripts run from: the data itself lives in the
+    # repository's datasets/ folder, one level up, shared by every version.
     # Training data; train.py holds out part of it for validation (val_videos, val_paintings below).
-    video_dirs: list[str] = field(default_factory=lambda: ["data/train/videos"])
-    painting_dirs: list[str] = field(default_factory=lambda: ["data/train/paintings"])
+    video_dirs: list[str] = field(default_factory=lambda: ["../datasets/davis/train/videos"])
+    painting_dirs: list[str] = field(default_factory=lambda: ["../datasets/davis/train/paintings"])
     # Test set: never seen in training nor in checkpoint selection; read only by evaluate.py.
-    test_video_dirs: list[str] = field(default_factory=lambda: ["data/test/videos"])
-    test_painting_dirs: list[str] = field(default_factory=lambda: ["data/test/paintings"])
+    test_video_dirs: list[str] = field(default_factory=lambda: ["../datasets/davis/test/videos"])
+    test_painting_dirs: list[str] = field(default_factory=lambda: ["../datasets/davis/test/paintings"])
     cache_dir: str = "cache"
     synthetic: bool = False     # procedural data instead of files (smoke tests only)
     frame_size: int = 256       # short side of cached video frames

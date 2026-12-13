@@ -1,6 +1,6 @@
 """Stylise a video with STWM: one style image, one knob.
 
-  uv run scripts/stylize.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+  uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
   uv run scripts/stylize.py --video ... --style ... --alpha 0.8          # stronger style
   uv run scripts/stylize.py --video ... --style ... --lam 3              # alpha = lam / (1 + lam) = 0.75
   uv run scripts/stylize.py --video ... --style ... --rho 0.9            # close 90% of the style distance

@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Datasets: large, and rebuilt by the downloaders in utils/scripts. Only their READMEs are versioned.
+/datasets/**
+!/datasets/**/
+!/datasets/**/README.md

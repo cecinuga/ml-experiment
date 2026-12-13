@@ -388,8 +388,9 @@ close to the ones in the table in [What works and what does not](#what-works-and
 2. **Check the plumbing** with the two-minute smoke configuration, which trains on procedural data
    with random encoder weights: it fills the dashboard and proves every stage runs, and learns
    nothing useful.
-3. **Download the data:** 60 DAVIS clips and 600 paintings for training, then the test set (6 clips,
-   12 paintings) with the training material excluded, so no clip or painting is in both.
+3. **Download the data** into the repository's shared `datasets/davis` folder: 60 DAVIS clips and
+   600 paintings for training, then the test set (6 clips, 12 paintings) with the training material
+   excluded, so no clip or painting is in both.
 4. **Open the dashboard and train the decoder** with the default configuration. Within a few hundred
    steps the validation PSNR should pass 20 dB; it reaches 25 dB around step 2,750 and 27 dB around
    step 8,500.
