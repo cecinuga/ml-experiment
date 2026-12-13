@@ -1,5 +1,5 @@
 # STWM: frozen open-weight encoder + decoder trained here + closed-form transport.
-# Every key and its default is in stwm/config.py; override anything with --set key=value.
+# Every key and its default is in ../utils/stwm_utils/config.py; override anything with --set key=value.
 
 [run]
 logdir = "runs"            # trainboard serve --logdir runs

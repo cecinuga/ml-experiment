@@ -1,0 +1,23 @@
+# Fallback path: only if the frozen encoder fails the decoder's gates.
+#   1) uv run scripts/train.py jepa --config configs/jepa_scratch.toml
+#   2) uv run scripts/train.py decoder --config configs/jepa_scratch.toml \
+#        --set encoder.checkpoint=checkpoints/jepa/<run>/last.pt
+
+[data]
+video_dirs = ["data/train/videos"]
+painting_dirs = ["data/train/paintings"]
+painting_ratio = 0.3       # paintings moved by synthetic warps: E must see painted textures
+
+[encoder]
+kind = "jepa"              # the design's blur-pooled ConvNeXt E, 3.34M, 256 channels at 1/8
+
+[jepa]
+steps = 30000
+batch_clips = 16
+clip_len = 4
+lr = 5e-4
+sigreg_weight = 0.09       # LeWorldModel default
+local_sigreg_weight = 0.09
+
+[decoder]
+widths = [256, 128, 64, 32]

@@ -1,0 +1,59 @@
+# STWM v0.2: frozen open-weight encoder + decoder trained here (the same as v0.1) + per-entity transport.
+# Every key and its default is in ../utils/stwm_utils/config.py ([run] to [transfer]) and stwm/config.py
+# ([entity], [affinity]); override anything with --set key=value.
+
+[run]
+logdir = "runs"            # trainboard serve --logdir runs
+ckpt_dir = "checkpoints"
+seed = 0
+threads = 0                # 0 = all CPU cores
+device = "cpu"
+
+[data]
+# Training data (train.py holds out 2 videos and 10% of the paintings for validation).
+video_dirs = ["data/train/videos"]
+painting_dirs = ["data/train/paintings"]
+# Test set, read only by evaluate.py: build it with --exclude data/train/... (README, Quick start).
+test_video_dirs = ["data/test/videos"]
+test_painting_dirs = ["data/test/paintings"]
+frame_size = 256           # cached frames: short side 256 px
+crop = 128                 # train on 128 px crops (convolutions then run at 480p)
+clip_len = 4
+painting_ratio = 0.3
+workers = 2
+
+[encoder]
+kind = "convnextv2"        # frozen, FCMAE self-supervised, no colour jitter in pretraining
+variant = "convnextv2_tiny.fcmae"
+stage = 1                  # keep stages 0-1: 192 channels at 1/8, 1.24M parameters
+
+[decoder]
+widths = [192, 128, 64, 32]
+blocks = [4, 2, 2, 0]
+steps = 20000              # about 8 to 11 hours on a 4-core CPU (README, Cost)
+batch_clips = 8            # 8 clips x 4 frames = 32 frames per step
+lr = 1e-3
+noise_max = 0.3
+
+[transfer]
+alpha = 0.6                # 0 = input, 1 = full style; alpha = lambda / (1 + lambda)
+style_size = 512           # paintings encoded at 512 px: about 5,600 latent cells, enough for 8 entities
+
+[entity]
+entities = 8               # clip entities per window; 1 with style_entities = 1 is v0.1's single map
+style_entities = 8
+min_style_cells = 192      # a painting entity needs about as many cells as the latent has dimensions
+border = 1                 # leave the padding ring out of the trees (it would be an entity of its own)
+window = 16                # frames per space-time tree
+overlap = 4
+walk_steps = 24            # soft entity edges; 0 = hard
+temporal = 0.8             # memberships averaged along the flow
+cov_blend = 1.0            # 1 = move entity means only (v0.2a), 0 = full per-entity maps
+max_gain = 0.0             # 0 = no cap on the noise gain
+colour_mode = "global"     # or "entity"
+affinity = ""              # checkpoints/affinity.pt after `train.py affinity`
+
+[affinity]
+hidden = 96                # 0.15M weights
+steps = 3000               # a few minutes on a 4-core CPU
+batch_clips = 8

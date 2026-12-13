@@ -11,9 +11,9 @@ import numpy as np
 import pytest
 import torch
 
-from stwm.decoder import CausalDecoder
-from stwm.encoders import LatentStats, build_encoder
 from stwm.pipeline import STWM
+from stwm_utils.decoder import CausalDecoder
+from stwm_utils.encoders import LatentStats, build_encoder
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "inspect_bands.py"

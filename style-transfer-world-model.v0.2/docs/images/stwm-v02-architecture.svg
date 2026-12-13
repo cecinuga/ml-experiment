@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111827"/></marker><marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/></marker></defs><rect width="100%" height="100%" fill="#ffffff"/><text x="16" y="28" font-size="17" font-weight="700" fill="#111827" text-anchor="start">STWM v0.2 at inference: split clip and painting into entities, then one map per entity</text>
+<rect x="16" y="56" width="92" height="88" rx="9" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.8"/>
+<text x="62.0" y="96.5" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Painting</text>
+<text x="62.0" y="113.5" font-size="12.5" fill="#4b5563" text-anchor="middle">one image</text>
+<rect x="132" y="56" width="150" height="88" rx="9" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+<text x="207.0" y="88.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Encoder E</text>
+<text x="207.0" y="105.0" font-size="12.5" fill="#4b5563" text-anchor="middle">same as the clip's</text>
+<text x="207.0" y="122.0" font-size="12.5" fill="#4b5563" text-anchor="middle">frozen</text>
+<rect x="306" y="56" width="110" height="88" rx="9" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.8"/>
+<text x="361.0" y="88.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Latents z<tspan baseline-shift="sub" font-size="0.72em">s</tspan></text>
+<text x="361.0" y="105.0" font-size="12.5" fill="#4b5563" text-anchor="middle">192 channels</text>
+<text x="361.0" y="122.0" font-size="12.5" fill="#4b5563" text-anchor="middle">at 1/8 size</text>
+<rect x="440" y="56" width="170" height="88" rx="9" fill="#dcfce7" stroke="#15803d" stroke-width="1.8"/>
+<text x="525.0" y="88.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Painting tree</text>
+<text x="525.0" y="105.0" font-size="12.5" fill="#4b5563" text-anchor="middle">Ward merge tree, cut</text>
+<text x="525.0" y="122.0" font-size="12.5" fill="#4b5563" text-anchor="middle">0 weights</text>
+<rect x="634" y="56" width="140" height="88" rx="9" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.8"/>
+<text x="704.0" y="88.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Painting</text>
+<text x="704.0" y="105.0" font-size="12.5" fill="#4b5563" text-anchor="middle">entities l</text>
+<text x="704.0" y="122.0" font-size="12.5" fill="#4b5563" text-anchor="middle">mean, covariance</text>
+<rect x="16" y="186" width="92" height="88" rx="9" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.8"/>
+<text x="62.0" y="226.5" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Video</text>
+<text x="62.0" y="243.5" font-size="12.5" fill="#4b5563" text-anchor="middle">clip</text>
+<rect x="132" y="186" width="150" height="88" rx="9" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+<text x="207.0" y="218.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Encoder E</text>
+<text x="207.0" y="235.0" font-size="12.5" fill="#4b5563" text-anchor="middle">ConvNeXt-V2 (FCMAE)</text>
+<text x="207.0" y="252.0" font-size="12.5" fill="#4b5563" text-anchor="middle">1.24 M · frozen</text>
+<rect x="306" y="186" width="110" height="88" rx="9" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.8"/>
+<text x="361.0" y="218.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Latents z</text>
+<text x="361.0" y="235.0" font-size="12.5" fill="#4b5563" text-anchor="middle">192 channels</text>
+<text x="361.0" y="252.0" font-size="12.5" fill="#4b5563" text-anchor="middle">at 1/8 size</text>
+<rect x="440" y="186" width="170" height="88" rx="9" fill="#dcfce7" stroke="#15803d" stroke-width="1.8"/>
+<text x="525.0" y="218.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Space-time tree</text>
+<text x="525.0" y="235.0" font-size="12.5" fill="#4b5563" text-anchor="middle">16-frame windows, flow</text>
+<text x="525.0" y="252.0" font-size="12.5" fill="#4b5563" text-anchor="middle">links · 0 weights</text>
+<rect x="634" y="186" width="140" height="88" rx="9" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.8"/>
+<text x="704.0" y="218.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Clip</text>
+<text x="704.0" y="235.0" font-size="12.5" fill="#4b5563" text-anchor="middle">entities k</text>
+<text x="704.0" y="252.0" font-size="12.5" fill="#4b5563" text-anchor="middle">ids kept over time</text>
+<rect x="800" y="56" width="184" height="218" rx="9" fill="#dcfce7" stroke="#15803d" stroke-width="1.8"/>
+<text x="892.0" y="136.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Mixture transport</text>
+<text x="892.0" y="153.0" font-size="12.5" fill="#4b5563" text-anchor="middle">match entities (MW2 LP)</text>
+<text x="892.0" y="170.0" font-size="12.5" fill="#4b5563" text-anchor="middle">one affine map T<tspan baseline-shift="sub" font-size="0.72em">k</tspan></text>
+<text x="892.0" y="187.0" font-size="12.5" fill="#4b5563" text-anchor="middle">per clip entity</text>
+<text x="892.0" y="204.0" font-size="12.5" fill="#4b5563" text-anchor="middle">0 weights</text>
+<path d="M108,100.0 L130,100.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M282,100.0 L304,100.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M416,100.0 L438,100.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M610,100.0 L632,100.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M774,100.0 L798,100.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M108,230.0 L130,230.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M282,230.0 L304,230.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M416,230.0 L438,230.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M610,230.0 L632,230.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M774,230.0 L798,230.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<rect x="16" y="340" width="266" height="88" rx="9" fill="#ffffff" stroke="#6b7280" stroke-width="1.8" stroke-dasharray="6 4"/>
+<text x="149.0" y="372.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Neighbour predictor P</text>
+<text x="149.0" y="389.0" font-size="12.5" fill="#4b5563" text-anchor="middle">optional · 0.15 M · trained</text>
+<text x="149.0" y="406.0" font-size="12.5" fill="#4b5563" text-anchor="middle">its errors mark boundaries</text>
+<rect x="306" y="340" width="170" height="88" rx="9" fill="#dcfce7" stroke="#15803d" stroke-width="1.8"/>
+<text x="391.0" y="372.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Memberships w<tspan baseline-shift="sub" font-size="0.72em">k</tspan>(x)</text>
+<text x="391.0" y="389.0" font-size="12.5" fill="#4b5563" text-anchor="middle">random walk + average</text>
+<text x="391.0" y="406.0" font-size="12.5" fill="#4b5563" text-anchor="middle">along the flow · 0 weights</text>
+<rect x="500" y="340" width="170" height="88" rx="9" fill="#dcfce7" stroke="#15803d" stroke-width="1.8"/>
+<text x="585.0" y="372.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Move the latents</text>
+<text x="585.0" y="389.0" font-size="12.5" fill="#4b5563" text-anchor="middle">z′ = Σ<tspan baseline-shift="sub" font-size="0.72em">k</tspan> w<tspan baseline-shift="sub" font-size="0.72em">k</tspan> T<tspan baseline-shift="sub" font-size="0.72em">k,α</tspan>(z)</text>
+<text x="585.0" y="406.0" font-size="12.5" fill="#4b5563" text-anchor="middle">optional gain cap</text>
+<rect x="694" y="340" width="132" height="88" rx="9" fill="#ffedd5" stroke="#c2410c" stroke-width="1.8"/>
+<text x="760.0" y="372.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Decoder D</text>
+<text x="760.0" y="389.0" font-size="12.5" fill="#4b5563" text-anchor="middle">causal convs</text>
+<text x="760.0" y="406.0" font-size="12.5" fill="#4b5563" text-anchor="middle">1.27 M · trained</text>
+<rect x="850" y="340" width="134" height="88" rx="9" fill="#dcfce7" stroke="#15803d" stroke-width="1.8"/>
+<text x="917.0" y="372.0" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Colour finish</text>
+<text x="917.0" y="389.0" font-size="12.5" fill="#4b5563" text-anchor="middle">Lab, global or</text>
+<text x="917.0" y="406.0" font-size="12.5" fill="#4b5563" text-anchor="middle">per entity</text>
+<rect x="850" y="466" width="134" height="60" rx="9" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.8"/>
+<text x="917.0" y="492.5" font-size="15" font-weight="700" fill="#111827" text-anchor="middle">Output</text>
+<text x="917.0" y="509.5" font-size="12.5" fill="#4b5563" text-anchor="middle">stylised clip</text>
+<path d="M361,274 L361,338" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M704,274 L704,304 L440,304 L440,338" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<text x="575" y="298" font-size="12" fill="#4b5563" text-anchor="middle">labels</text>
+<path d="M892,274 L892,322 L620,322 L620,338" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<text x="760" y="316" font-size="12" fill="#4b5563" text-anchor="middle">maps T<tspan baseline-shift="sub" font-size="0.72em">k</tspan></text>
+<path d="M282,384.0 L304,384.0" fill="none" stroke="#4b5563" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ahg)"/>
+<path d="M476,384.0 L498,384.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M670,384.0 L692,384.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M826,384.0 L848,384.0" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<path d="M917,428 L917,464" fill="none" stroke="#111827" stroke-width="1.8" marker-end="url(#ah)"/>
+<text x="149" y="448" font-size="12" font-weight="400" fill="#4b5563" text-anchor="middle">also weights the trees' merges</text>
+<rect x="16" y="500" width="18" height="14" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+<text x="42" y="512" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">open weights, frozen</text>
+<rect x="246" y="500" width="18" height="14" rx="3" fill="#ffedd5" stroke="#c2410c" stroke-width="1.5"/>
+<text x="272" y="512" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">trained here</text>
+<rect x="476" y="500" width="18" height="14" rx="3" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+<text x="502" y="512" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">closed form, no weights</text>
+<text x="16" y="546" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">With one entity on each side, every green step reduces to v0.1's single clip-level map.</text></svg>

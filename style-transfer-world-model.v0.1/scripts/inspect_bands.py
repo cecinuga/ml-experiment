@@ -20,9 +20,12 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from stwm.data import read_image, read_video, to_tensor, to_uint8, write_image  # noqa: E402
-from stwm.pipeline import CHUNK, STWM, StreamingGaussian, crop_to_multiple  # noqa: E402
-from stwm.transfer import band_sigmas, gaussian_blur, mkl_colour_uint8, ot_from_stats  # noqa: E402
+from stwm.bands import band_sigmas, gaussian_blur  # noqa: E402  (importing stwm also finds ../utils when it is not installed)
+from stwm.pipeline import CHUNK, STWM  # noqa: E402
+from stwm_utils.colour import mkl_colour_uint8  # noqa: E402
+from stwm_utils.data import crop_to_multiple, read_image, read_video, to_tensor, to_uint8, write_image  # noqa: E402
+from stwm_utils.scripting import setup_logging  # noqa: E402
+from stwm_utils.transfer import StreamingGaussian, ot_from_stats  # noqa: E402
 
 log = logging.getLogger("inspect_bands")
 
@@ -308,10 +311,7 @@ def main() -> None:
         p.error("--frame and --fit-frames go with --video")
     if a.fit_frames is not None and a.fit_frames < 1:
         p.error("--fit-frames must be at least 1")
-    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
-                        datefmt="%H:%M:%S")
-    for name in ("inspect_bands", "stwm", "timm"):
-        logging.getLogger(name).setLevel(a.log_level)
+    setup_logging(a.log_level, ("inspect_bands", "stwm", "stwm_utils", "timm"))
     log.debug("settings: %s", vars(a))
     t_start = time.perf_counter()
 

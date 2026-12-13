@@ -15,8 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from stwm.config import load_config  # noqa: E402
-from stwm.train import train_decoder, train_dynamics, train_jepa  # noqa: E402
+import stwm  # noqa: E402,F401  (loads .env and finds ../utils when it is not installed)
+from stwm_utils.config import load_config  # noqa: E402
+from stwm_utils.training import train_decoder, train_dynamics, train_jepa  # noqa: E402
 
 
 def main() -> None:
@@ -25,7 +26,7 @@ def main() -> None:
                    help="decoder: STWM's only training stage; dynamics: the optional next-latent predictor; "
                         "jepa: the fallback encoder, trained from scratch")
     p.add_argument("--config", default="configs/stwm.toml", metavar="PATH",
-                   help="TOML config; every key and its default is in stwm/config.py (default: %(default)s)")
+                   help="TOML config; every key and its default is in ../utils/stwm_utils/config.py (default: %(default)s)")
     p.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
                    help="override a config value, e.g. --set decoder.lr=5e-4 (repeatable)")
     p.add_argument("--resume", default=None, metavar="PATH",
