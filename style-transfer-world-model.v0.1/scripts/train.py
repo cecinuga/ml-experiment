@@ -26,7 +26,7 @@ def main() -> None:
                    help="decoder: STWM's only training stage; dynamics: the optional next-latent predictor; "
                         "jepa: the fallback encoder, trained from scratch")
     p.add_argument("--config", default="configs/stwm.toml", metavar="PATH",
-                   help="TOML config; every key and its default is in stwm/config.py (default: %(default)s)")
+                   help="TOML config; every key and its default is in ../utils/stwm_utils/config.py (default: %(default)s)")
     p.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
                    help="override a config value, e.g. --set decoder.lr=5e-4 (repeatable)")
     p.add_argument("--resume", default=None, metavar="PATH",

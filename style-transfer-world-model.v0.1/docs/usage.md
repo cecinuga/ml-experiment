@@ -339,7 +339,8 @@ uv run scripts/benchmark.py                    # the full run -> outputs/bench (
 ## Tests
 
 ```bash
-uv run pytest      # 65 tests, about 70 s on a CPU, synthetic data only
+uv run pytest                      # this version's 31 tests, about 60 s on a CPU, synthetic data only
+cd ../utils && uv run pytest       # the 36 tests of the shared code (needs `uv sync --extra dev` there once)
 ```
 
 ## Reproducing the published run
@@ -415,16 +416,24 @@ map per band ([multi-band transfer](../README.md#an-experiment-multi-band-transf
 
 ```
 configs/      stwm.toml (default), smoke.toml (2-minute synthetic check), jepa_scratch.toml (fallback)
-scripts/      train.py, stylize.py, evaluate.py, benchmark.py, inspect_bands.py,
-              get_davis.py, get_paintings.py, get_sintel.py
+scripts/      train.py, stylize.py, evaluate.py, benchmark.py, inspect_bands.py
 .scripts/     factorrial-bands-alpha-evaluation.sh (+ example .json): stylize.py over a bands x alpha grid
 docs/         usage.md (this guide), benchmark.md (the benchmark guide),
               images/ (the README's figures and dashboard screenshots)
-tests/        transfer maths (incl. warp commutation), causality, SIGReg, data, end to end, bands,
-              the inference speed-ups (same results as the plain path), the bands x alpha grid script,
-              inspect_bands.py (its 'all bands' picture is stylize.py's output), the benchmark
-              (warping error, FID, LPIPS, CFSD, Gram, the Sintel reader, a full run on synthetic clips)
+tests/        end to end (train D briefly, then stylise), bands, the inference speed-ups (same results
+              as the plain path), the bands x alpha grid script, inspect_bands.py, a full benchmark run
+              on synthetic clips
 stwm/
+  pipeline.py   the STWM class: a checkpoint in, a stylised clip out, in two passes (the second
+                reuses the first's latents when they fit in --cache-mb)
+  bands.py      the multi-band split: blur sigmas and the Gaussian blur
+```
+
+Everything else this version runs on lives in the shared package [`../utils`](../../utils)
+(`stwm_utils`), used by every STWM version:
+
+```
+../utils/stwm_utils/
   config.py     defaults as dataclasses, then the TOML file, then --set overrides
   data.py       caching videos and paintings, clip sampling, synthetic data, uint8 <-> float frames
   nn.py         shared blocks: per-position LayerNorm, blurred downsampling, the ConvNeXt block, FastGRN
@@ -432,14 +441,16 @@ stwm/
   decoder.py    D: its block is a ConvNeXt block that also reads the previous frame's features
   dynamics.py   P_dyn, the next-latent predictor
   sigreg.py     SIGReg and the effective rank, for the JEPA fallback
-  transfer.py   Gaussian optimal transport in latent space and the Lab colour finish
-  pipeline.py   the STWM class: a checkpoint in, a stylised clip out, in two passes (the second
-                reuses the first's latents when they fit in --cache-mb)
+  transfer.py   Gaussian optimal transport in latent space (with the optional noise-gain cap)
+  colour.py     the Lab colour finish (MKL)
+  flow.py       DIS optical flow, warping, the visible-pixel mask
   metrics.py    the training and evaluate.py scores: PSNR, SSIM, sliced W2, flicker, edges, colour closed
   judges.py     the benchmark's scores: warping error on chained flow, LPIPS, Gram, CFSD, ArtFID
   baselines.py  what the benchmark compares STWM with: input, colour only, alpha 0, AdaIN
-  train.py      the three stages (decoder, dynamics, jepa) on shared helpers for setup, resume,
-                optimiser, update step and checkpoints
+  training.py   the stages (decoder, dynamics, jepa) on shared helpers for setup, resume, optimiser,
+                update step and checkpoints
+  evaluation.py, bench.py, scripting.py   what evaluate.py, benchmark.py and stylize.py share
+../utils/scripts/   get_davis.py, get_paintings.py, get_sintel.py, get_bsds.py (the dataset downloaders)
 ```
 
 Generated folders (git-ignored): `data/`, `cache/` (frames as arrays), `checkpoints/`

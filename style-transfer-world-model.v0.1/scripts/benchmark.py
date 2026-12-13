@@ -20,10 +20,11 @@ from stwm.pipeline import STWM  # noqa: E402  (importing stwm also finds ../util
 from stwm_utils import bench  # noqa: E402
 
 
-def add_options(m) -> None:
+def add_options(p, m) -> None:
     m.add_argument("--bands", type=float, nargs="+", default=None, metavar="SIGMA",
                    help="STWM's multi-band transfer, as in stylize.py (default: no split)")
 
 
 if __name__ == "__main__":
-    bench.main(__doc__, STWM.from_checkpoint, add_options, lambda a: {"bands": a.bands})
+    bench.main(__doc__, lambda ckpt, cfg: STWM.from_checkpoint(ckpt, cfg.run.device), add_options,
+               lambda a: {"bands": a.bands})

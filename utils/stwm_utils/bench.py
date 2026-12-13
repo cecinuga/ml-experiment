@@ -128,13 +128,13 @@ class Judges:
 
 def build_methods(a, cfg, pretrained: bool, load_model, options: dict) -> dict:
     """name -> callable(src, style) for every in-process method asked for (STWM loaded once, by
-    `load_model(checkpoint, device)`, and run with the version's `options`)."""
+    `load_model(checkpoint, cfg)`, and run with the version's `options`)."""
     methods, model = {}, None
     for name in a.methods:
         if name.startswith("stwm") and model is None:
             if not Path(a.ckpt).exists():
                 sys.exit(f"no STWM checkpoint at {a.ckpt}: train one (train.py decoder) or pass --ckpt")
-            model = load_model(a.ckpt, cfg.run.device)
+            model = load_model(a.ckpt, cfg)
         if name == "input":
             methods[name] = baselines.identity
         elif name == "colour":
@@ -314,12 +314,12 @@ def make_parser(doc: str) -> tuple[argparse.ArgumentParser, argparse._ArgumentGr
 
 
 def main(doc: str, load_model, add_options=None, options=None, config_cls=None) -> None:
-    """A version's benchmark.py: `load_model(checkpoint, device)` builds its STWM; `add_options(group)` adds its
-    own options to the "methods" group; `options(args)` turns them into keyword arguments of its `stylize`;
-    `config_cls` is its config class (default: the shared Config)."""
+    """A version's benchmark.py: `load_model(checkpoint, cfg)` builds its STWM; `add_options(parser, methods)` adds
+    its own options (to the "methods" group or groups of its own); `options(args)` turns them into keyword
+    arguments of its `stylize`; `config_cls` is its config class (default: the shared Config)."""
     p, m = make_parser(doc)
     if add_options is not None:
-        add_options(m)
+        add_options(p, m)
     a = p.parse_args()
     cfg = load_config(a.config, a.overrides) if config_cls is None else load_config(a.config, a.overrides, config_cls)
     style_size = a.style_size or cfg.transfer.style_size

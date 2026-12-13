@@ -315,7 +315,7 @@ class ClipSampler:
             clip = np.stack([cv2.resize(f, (self.crop, self.crop), interpolation=cv2.INTER_AREA) for f in clip])
         if rng.random() < 0.5:
             clip = clip[:, :, ::-1]
-        if rng.random() < 0.5:
+        if rng.random() < 0.5 and len(clip) > 1:  # reversing one frame changes nothing, but leaves a negative stride
             clip = clip[::-1]
         return np.ascontiguousarray(clip)
 
