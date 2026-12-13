@@ -73,7 +73,7 @@ def load(path: Path, stride: int):
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     d = p.add_argument_group("data")
-    d.add_argument("--bsds", default="data/bench/bsds/val", metavar="DIR",
+    d.add_argument("--bsds", default="../datasets/bsds/val", metavar="DIR",
                    help="images and .mat segmentations from get_bsds.py (default: %(default)s)")
     d.add_argument("--max-images", type=int, default=0, metavar="N", help="first N images, 0 = all (default: 0)")
     t = p.add_argument_group("tree")

@@ -17,7 +17,7 @@ usage: $prog --out DIR [--python CMD] [--resume] [--dry-run]
        $(printf '%*s' ${#prog} '') SETTINGS VIDEO PAINTING [-- STYLIZE_OPTION ...]
 
   $prog --out outputs/factorial .scripts/factorrial-bands-alpha-evaluation.json \\
-      data/test/videos/davis-paragliding.avi data/test/paintings/aic-25749.jpg
+      ../datasets/davis/test/videos/davis-paragliding.avi ../datasets/davis/test/paintings/aic-25749.jpg
   $prog --out DIR SETTINGS VIDEO PAINTING --dry-run      # print the stylize.py commands, run nothing
   $prog --out DIR SETTINGS VIDEO PAINTING --resume       # skip the pairs that already finished
   $prog --out DIR SETTINGS VIDEO PAINTING -- --max-frames 120 --device cuda

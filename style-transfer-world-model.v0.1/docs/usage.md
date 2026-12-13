@@ -22,16 +22,16 @@ cd style-transfer-world-model.v0.1
 uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenCV, the dashboard
 cp .env.example .env                         # optional: a Hugging Face token (Setup, below)
 
-# training data, then a test set that training never sees (--exclude skips what data/train already has)
-uv run ../utils/scripts/get_davis.py         # 12 calm DAVIS clips -> data/train/videos
-uv run ../utils/scripts/get_paintings.py     # 600 public-domain paintings -> data/train/paintings
-uv run ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos
-uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
+# training data, then a test set that training never sees (--exclude skips what ../datasets/davis/train already has)
+uv run ../utils/scripts/get_davis.py         # 12 calm DAVIS clips -> ../datasets/davis/train/videos
+uv run ../utils/scripts/get_paintings.py     # 600 public-domain paintings -> ../datasets/davis/train/paintings
+uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos
+uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 
 uv run trainboard serve --logdir runs        # the dashboard, in a second terminal -> http://localhost:6006
 uv run scripts/train.py decoder              # the only training STWM needs (8 to 11 h on a 4-core CPU)
 
-uv run scripts/stylize.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
 uv run scripts/evaluate.py                   # the gates, on the test set
 ```
 
@@ -68,22 +68,28 @@ the dashboard with PyTorch.
 
 ## Data: `get_davis.py`, `get_paintings.py`
 
-Data comes in three parts, and no clip or painting is in more than one of them:
+The data lives outside this folder, in the repository's [`datasets/`](../../datasets/README.md)
+folder (`../datasets` from here), so every STWM version reads the same files and nothing is downloaded
+twice. This version's clips and paintings are the `davis` dataset. It comes in parts, and no clip or
+painting is in more than one of them:
 
 ```
-data/train/videos, data/train/paintings   training (data.video_dirs, data.painting_dirs); train.py holds out
-                                          the last 2 videos and 10% of the paintings as validation, which
-                                          picks the best checkpoint
-data/test/videos,  data/test/paintings    test set (data.test_video_dirs, data.test_painting_dirs): only
-                                          evaluate.py reads it, so its scores are on unseen material
+../datasets/davis/train/videos       training (data.video_dirs, data.painting_dirs); train.py holds out
+../datasets/davis/train/paintings    the last 2 videos and 10% of the paintings as validation, which
+                                     picks the best checkpoint
+../datasets/davis/test/videos        test set (data.test_video_dirs, data.test_painting_dirs): only
+../datasets/davis/test/paintings     evaluate.py reads it, so its scores are on unseen material
 ```
+
+The downloaders write there by default wherever they are run from; a folder given with `--out` or
+`--exclude` is relative to where you run them, as every path on the command line is.
 
 ```bash
-uv run ../utils/scripts/get_davis.py                    # 12 calm DAVIS 2017 clips -> data/train/videos
+uv run ../utils/scripts/get_davis.py                    # 12 calm DAVIS 2017 clips -> ../datasets/davis/train/videos
 uv run ../utils/scripts/get_davis.py --count 40         # 40 clips: the 12 calm ones first, then A to Z (90 in total)
-uv run ../utils/scripts/get_paintings.py --count 600    # public-domain paintings -> data/train/paintings
-uv run ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos            # test set
-uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
+uv run ../utils/scripts/get_paintings.py --count 600    # public-domain paintings -> ../datasets/davis/train/paintings
+uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos            # test set
+uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 uv run ../utils/scripts/get_davis.py --list             # the names of all clips
 ```
 
@@ -91,12 +97,12 @@ uv run ../utils/scripts/get_davis.py --list             # the names of all clips
 |---|---|---|
 | `--sequences NAME ...` | the 12 calm clips | clips by name, as `--list` prints them |
 | `--count N` | | how many clips `--out` should hold; clips already there count, so a larger N only adds the difference |
-| `--exclude DIR ...` | | skip every clip already in these folders, e.g. `data/train/videos` when building the test set |
+| `--exclude DIR ...` | | skip every clip already in these folders, e.g. `../datasets/davis/train/videos` when building the test set |
 | `--list` | | print the names of all clips and exit |
-| `--out DIR` | `data/train/videos` | where the clips go |
+| `--out DIR` | `../datasets/davis/train/videos` | where the clips go |
 | `--quality Q` | 95 | JPEG quality of each stored frame |
 | `--url URL` | the official 480p zip | where DAVIS comes from |
-| `--cache DIR` | `data/davis` | where the whole zip goes if the server does not do range requests |
+| `--cache DIR` | `../datasets/davis/zip` | where the whole zip goes if the server does not do range requests |
 
 DAVIS ships one zip of several hundred MB. The script reads it in place with HTTP range requests
 and fetches only the clips asked for, a few MB each; without range support it downloads the zip
@@ -107,15 +113,15 @@ research use.
 | `get_paintings.py` | Default | What it does |
 |---|---|---|
 | `--count N` | 600 | how many paintings `--out` should hold (existing ones count) |
-| `--exclude DIR ...` | | skip every painting already in these folders, e.g. `data/train/paintings` when building the test set |
-| `--out DIR` | `data/train/paintings` | where they go, with `SOURCES.csv` (title, artist, id of every image) |
+| `--exclude DIR ...` | | skip every painting already in these folders, e.g. `../datasets/davis/train/paintings` when building the test set |
+| `--out DIR` | `../datasets/davis/train/paintings` | where they go, with `SOURCES.csv` (title, artist, id of every image) |
 | `--width PX` | 843 | image width; 843 is the size the museum caches, so it is the fastest |
 | `--delay S` | 1.0 | seconds between requests; the API asks for at least 1 |
 
 The design wants a few hundred to two thousand paintings: the decoder must learn to draw painted
 textures, and validation needs held-out styles. The script takes only works the Art Institute of
 Chicago's API marks public domain (CC0 images) and of type "Painting". Any folder of images works
-just as well: drop your own into `data/train/paintings`.
+just as well: drop your own into `../datasets/davis/train/paintings`.
 
 ## Training: `train.py`
 
@@ -148,7 +154,7 @@ it proves the plumbing and fills the dashboard, it learns nothing useful), `jepa
 ## Stylising: `stylize.py`
 
 ```bash
-uv run scripts/stylize.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
 uv run scripts/stylize.py --video ... --style ... --alpha 0.8                  # stronger style
 uv run scripts/stylize.py --video ... --style ... --sweep 0 0.25 0.5 0.75 1    # contact sheet of the knob
 uv run scripts/stylize.py --video ... --style ... --bands 0 2 8                # multi-band: one map per blur band
@@ -208,7 +214,7 @@ row is the single-map baseline, the other rows are the splits to compare with it
 
 ```bash
 .scripts/factorrial-bands-alpha-evaluation.sh --out outputs/factorial .scripts/factorrial-bands-alpha-evaluation.json \
-    data/test/videos/davis-paragliding.avi data/test/paintings/aic-25749.jpg
+    ../datasets/davis/test/videos/davis-paragliding.avi ../datasets/davis/test/paintings/aic-25749.jpg
 .scripts/factorrial-bands-alpha-evaluation.sh --out ... SETTINGS VIDEO PAINTING --dry-run    # print the commands, run nothing
 .scripts/factorrial-bands-alpha-evaluation.sh --out ... SETTINGS VIDEO PAINTING --resume     # skip the pairs already done
 .scripts/factorrial-bands-alpha-evaluation.sh --out ... SETTINGS VIDEO PAINTING -- --max-frames 120 --device cuda
@@ -254,7 +260,7 @@ changes, and several settings side by side, each against the single-map transfer
 frame, so a first look takes seconds instead of a full `stylize.py` run.
 
 ```bash
-uv run scripts/inspect_bands.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+uv run scripts/inspect_bands.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
 uv run scripts/inspect_bands.py --image photo.jpg --style painting.jpg --bands 0 2 8
 uv run scripts/inspect_bands.py --video ... --style ... --bands 0 2 8 --bands 0 4 16 --alpha 0.3 0.6 0.9
 uv run scripts/inspect_bands.py --video ... --style ... --frame 60 --fit-frames 240   # maps fitted like stylize.py
@@ -299,7 +305,7 @@ applied to this frame, decoded as a still.
 ```bash
 uv run scripts/evaluate.py                                   # test set: first 3 videos x first 3 paintings
 uv run scripts/evaluate.py --max-videos 0 --max-styles 0     # every test video with every test painting
-uv run scripts/evaluate.py --videos data/test/videos/davis-parkour.avi --styles data/test/paintings
+uv run scripts/evaluate.py --videos ../datasets/davis/test/videos/davis-parkour.avi --styles ../datasets/davis/test/paintings
 uv run scripts/evaluate.py --bands 0 2 8                     # the same gates with the multi-band transfer
 ```
 
@@ -310,8 +316,8 @@ If the test set is empty, it falls back to the validation split of the training 
 
 | Option | Default | What it does |
 |---|---|---|
-| `--videos PATH ...` | the test set, `data/test/videos` | video files or folders |
-| `--styles PATH ...` | the test set, `data/test/paintings` | style images or folders |
+| `--videos PATH ...` | the test set, `../datasets/davis/test/videos` | video files or folders |
+| `--styles PATH ...` | the test set, `../datasets/davis/test/paintings` | style images or folders |
 | `--max-videos N`, `--max-styles N` | 3, 3 | use the first N; 0 = all |
 | `--frames N` | 48 | frames per video |
 | `--size PX` | 256 | short side of the evaluated frames |
@@ -331,7 +337,7 @@ hours on a CPU for the full run) are in the [benchmark guide](benchmark.md).
 
 ```bash
 uv run ../utils/scripts/get_sintel.py          # 10 Sintel clips with flow and occlusion maps
-uv run ../utils/scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
+uv run ../utils/scripts/get_paintings.py --count 10 --out ../datasets/sintel/styles --exclude ../datasets/davis/train/paintings ../datasets/davis/test/paintings
 uv run scripts/benchmark.py --time-judges 8    # how long the full run would take on this machine
 uv run scripts/benchmark.py                    # the full run -> outputs/bench (summary.md, pareto.png)
 ```
@@ -356,15 +362,15 @@ uv run ../utils/scripts/get_davis.py --count 60
 uv run ../utils/scripts/get_paintings.py --count 600
 
 # test set, disjoint from the training data: 6 clips, 12 paintings
-uv run ../utils/scripts/get_davis.py --count 6 --out data/test/videos --exclude data/train/videos
-uv run ../utils/scripts/get_paintings.py --count 12 --out data/test/paintings --exclude data/train/paintings
+uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos
+uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 
 uv run trainboard serve --logdir runs          # second terminal, http://localhost:6006
 uv run scripts/train.py decoder                # configs/stwm.toml: 20,000 steps, seed 0
 
 # the two test pairs shown in the README, at alpha 0.6
-uv run scripts/stylize.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
-uv run scripts/stylize.py --video data/test/videos/davis-night-race.avi --style data/test/paintings/aic-72398.jpg
+uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
+uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-night-race.avi --style ../datasets/davis/test/paintings/aic-72398.jpg
 uv run scripts/evaluate.py --max-videos 0 --max-styles 0   # every test clip with every test painting
 ```
 
@@ -451,8 +457,10 @@ Everything else this version runs on lives in the shared package [`../utils`](..
                 update step and checkpoints
   evaluation.py, bench.py, scripting.py   what evaluate.py, benchmark.py and stylize.py share
 ../utils/scripts/   get_davis.py, get_paintings.py, get_sintel.py, get_bsds.py (the dataset downloaders)
+../datasets/        what they download, shared by every version: davis/ (this version's training and
+                    test data), sintel/ (the benchmark), bsds/ (grouping); git-ignored but for its READMEs
 ```
 
-Generated folders (git-ignored): `data/`, `cache/` (frames as arrays), `checkpoints/`
+Generated folders (git-ignored): `cache/` (frames as arrays), `checkpoints/`
 (`checkpoints/decoder.pt` is always the best decoder so far), `runs/` (dashboard logs),
 `outputs/` (stylised videos).

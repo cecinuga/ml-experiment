@@ -2,7 +2,7 @@
 
   uv run scripts/evaluate.py                                   # test set: first 3 videos x first 3 paintings
   uv run scripts/evaluate.py --max-videos 0 --max-styles 0     # every test video with every test painting
-  uv run scripts/evaluate.py --videos data/test/videos/davis-parkour.avi --styles data/test/paintings
+  uv run scripts/evaluate.py --videos ../datasets/davis/test/videos/davis-parkour.avi --styles ../datasets/davis/test/paintings
   uv run scripts/evaluate.py --bands 0 2 8                     # the same gates with the multi-band transfer
 
 Every (video, style) pair is stylised and scored: flicker relative to the input (gate <= 1.3),

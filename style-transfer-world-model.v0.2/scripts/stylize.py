@@ -1,6 +1,6 @@
 """Stylise a video with STWM v0.2: one style image, one knob, the style moved entity by entity.
 
-  uv run scripts/stylize.py --video data/test/videos/davis-paragliding.avi --style data/test/paintings/aic-25749.jpg
+  uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
   uv run scripts/stylize.py --video ... --style ... --entities 12 --style-entities 6   # finer clip entities
   uv run scripts/stylize.py --video ... --style ... --entities 1 --style-entities 1    # v0.1's single map
   uv run scripts/stylize.py --video ... --style ... --max-gain 1.5                      # cap the noise gain

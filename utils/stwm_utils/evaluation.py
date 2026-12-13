@@ -27,7 +27,7 @@ def first(items: list, n: int) -> list:
 
 def add_args(p: argparse.ArgumentParser, chunk: int, cache_mb: float) -> argparse._ArgumentGroup:
     """The options every evaluate.py has; returns the "transfer" group for the version's own options."""
-    data = p.add_argument_group("data", "each defaults to the test set of the config (data/test/...), or to the "
+    data = p.add_argument_group("data", "each defaults to the test set of the config (../datasets/davis/test/...), or to the "
                                 "validation split when it is empty")
     data.add_argument("--videos", nargs="+", default=None, metavar="PATH", help="video files or folders")
     data.add_argument("--styles", nargs="+", default=None, metavar="PATH", help="style images or folders")

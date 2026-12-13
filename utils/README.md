@@ -22,8 +22,9 @@ Each version installs this folder as a local, editable dependency, next to the t
 
 The folder `scripts/` holds the dataset downloaders (DAVIS, the Art Institute of Chicago's paintings,
 MPI Sintel, and BSDS500 with its human segmentations, for measuring how well a grouping matches what
-people group). They write into `data/` under the folder they are run from, so each version runs them
-from its own folder and keeps its own data.
+people group). By default they write into the repository's [`datasets/`](../datasets/README.md) folder,
+wherever they are run from, and every version reads its data from there: a dataset is downloaded once
+and shared by all of them.
 
 ## What stays in a version
 

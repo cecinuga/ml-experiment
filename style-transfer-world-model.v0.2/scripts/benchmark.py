@@ -1,7 +1,7 @@
 """Benchmark STWM v0.2 on MPI Sintel (Track A): the protocol of the feed-forward video style transfer papers.
 
   uv run ../utils/scripts/get_sintel.py                              # once: 10 clips with ground-truth flow
-  uv run ../utils/scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
+  uv run ../utils/scripts/get_paintings.py --count 10 --out ../datasets/sintel/styles --exclude ../datasets/davis/train/paintings ../datasets/davis/test/paintings
   uv run scripts/benchmark.py --time-judges 8                        # time every judge and method, then exit
   uv run scripts/benchmark.py                                        # STWM at 5 alphas, the anchors, AdaIN
   uv run scripts/benchmark.py --entities 1 --style-entities 1 --out outputs/bench-single   # v0.1's single map
