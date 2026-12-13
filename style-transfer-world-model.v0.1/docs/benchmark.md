@@ -7,7 +7,7 @@ scores those papers report. Every method runs on the same (clip, style) pairs at
 every comparison is paired. Numbers printed in papers are not comparable with these (each paper uses
 its own flow network, resolution, frames and scaling): run the other methods here instead.
 
-Run from the `style-transfer-world-model.v0.1` folder:
+Part of the [usage guide](usage.md). Run from the `style-transfer-world-model.v0.1` folder:
 
 ```bash
 uv run scripts/get_sintel.py                   # 10 Sintel clips with flow and occlusion maps -> data/bench/sintel

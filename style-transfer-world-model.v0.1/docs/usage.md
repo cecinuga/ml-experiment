@@ -8,7 +8,9 @@ read the [README](../README.md) first. Run every command from the STWM folder
 [Training](#training-trainpy) · [Stylising](#stylising-stylizepy) ·
 [Bands × alpha grid](#bands--alpha-grid-scriptsfactorrial-bands-alpha-evaluationsh) ·
 [Seeing the bands on one image](#seeing-the-bands-on-one-image-inspect_bandspy) ·
-[Evaluating](#evaluating-evaluatepy) · [Tests](#tests) ·
+[Evaluating](#evaluating-evaluatepy) ·
+[Benchmarking against published methods](#benchmarking-against-published-methods-benchmarkpy) ·
+[Tests](#tests) ·
 [Reproducing the published run](#reproducing-the-published-run) ·
 [Speed and memory, in detail](#speed-and-memory-in-detail) · [Layout](#layout)
 
@@ -319,10 +321,25 @@ If the test set is empty, it falls back to the validation split of the training 
 | `--bands SIGMA ...` | no split | multi-band transfer; run once with and once without to compare |
 | `--chunk N`, `--cache-mb MB` | 2, 1024 | as in `stylize.py` |
 
+## Benchmarking against published methods: `benchmark.py`
+
+`evaluate.py` scores STWM against its own gates; `benchmark.py` scores it the way published video
+style transfer papers do (MPI Sintel clips with rendered optical flow, warping error, LPIPS, Gram
+loss, CFSD, ArtFID), next to AdaIN and three trivial anchors, so the numbers have something to be
+compared with. `get_sintel.py` downloads the clips. Commands, scores, options and cost (several
+hours on a CPU for the full run) are in the [benchmark guide](benchmark.md).
+
+```bash
+uv run scripts/get_sintel.py                   # 10 Sintel clips with flow and occlusion maps
+uv run scripts/get_paintings.py --count 10 --out data/bench/styles --exclude data/train/paintings data/test/paintings
+uv run scripts/benchmark.py --time-judges 8    # how long the full run would take on this machine
+uv run scripts/benchmark.py                    # the full run -> outputs/bench (summary.md, pareto.png)
+```
+
 ## Tests
 
 ```bash
-uv run pytest      # 57 tests, about 30 s on a CPU, synthetic data only
+uv run pytest      # 65 tests, about 70 s on a CPU, synthetic data only
 ```
 
 ## Reproducing the published run
@@ -398,12 +415,15 @@ map per band ([multi-band transfer](../README.md#an-experiment-multi-band-transf
 
 ```
 configs/      stwm.toml (default), smoke.toml (2-minute synthetic check), jepa_scratch.toml (fallback)
-scripts/      train.py, stylize.py, evaluate.py, inspect_bands.py, get_davis.py, get_paintings.py
+scripts/      train.py, stylize.py, evaluate.py, benchmark.py, inspect_bands.py,
+              get_davis.py, get_paintings.py, get_sintel.py
 .scripts/     factorrial-bands-alpha-evaluation.sh (+ example .json): stylize.py over a bands x alpha grid
-docs/         usage.md (this guide), images/ (the README's figures and dashboard screenshots)
+docs/         usage.md (this guide), benchmark.md (the benchmark guide),
+              images/ (the README's figures and dashboard screenshots)
 tests/        transfer maths (incl. warp commutation), causality, SIGReg, data, end to end, bands,
               the inference speed-ups (same results as the plain path), the bands x alpha grid script,
-              inspect_bands.py (its 'all bands' picture is stylize.py's output)
+              inspect_bands.py (its 'all bands' picture is stylize.py's output), the benchmark
+              (warping error, FID, LPIPS, CFSD, Gram, the Sintel reader, a full run on synthetic clips)
 stwm/
   config.py     defaults as dataclasses, then the TOML file, then --set overrides
   data.py       caching videos and paintings, clip sampling, synthetic data, uint8 <-> float frames
@@ -415,7 +435,9 @@ stwm/
   transfer.py   Gaussian optimal transport in latent space and the Lab colour finish
   pipeline.py   the STWM class: a checkpoint in, a stylised clip out, in two passes (the second
                 reuses the first's latents when they fit in --cache-mb)
-  metrics.py    every score in one place: PSNR, SSIM, sliced W2, flicker, edges, colour closed
+  metrics.py    the training and evaluate.py scores: PSNR, SSIM, sliced W2, flicker, edges, colour closed
+  judges.py     the benchmark's scores: warping error on chained flow, LPIPS, Gram, CFSD, ArtFID
+  baselines.py  what the benchmark compares STWM with: input, colour only, alpha 0, AdaIN
   train.py      the three stages (decoder, dynamics, jepa) on shared helpers for setup, resume,
                 optimiser, update step and checkpoints
 ```
