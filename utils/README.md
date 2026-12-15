@@ -23,7 +23,8 @@ Each version installs this folder as a local, editable dependency, next to the t
 | Scripts | `scripting`, `testing` | logging, the style-strength options and contact sheets for the command-line scripts; synthetic inputs with known answers for the tests |
 
 The folder `scripts/` holds the dataset downloaders (DAVIS, the Art Institute of Chicago's paintings,
-MPI Sintel, and BSDS500 with its human segmentations, for measuring how well a grouping matches what
+open-access art in categories from medieval to cyberpunk drawn from two museums and Openverse, MPI
+Sintel, and BSDS500 with its human segmentations, for measuring how well a grouping matches what
 people group). By default they write into the repository's [`datasets/`](../datasets/README.md) folder,
 wherever they are run from, and every version reads its data from there: a dataset is downloaded once
 and shared by all of them.

@@ -24,6 +24,8 @@ datasets/
     zip/                the Sintel zips, only if range requests fail
   bsds/               BSDS500 images and human segmentations (v0.2's grouping.py)
     val/  test/  train/                                                  get_bsds.py
+  art/                open-access art by category (semantic STWM v1.0); see art/README.md
+    <category>/         images with SOURCES.csv                          get_paintings.py --categories
 ```
 
 A folder is one dataset as the repository uses it, named after its source of video or images; the
@@ -43,11 +45,14 @@ uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/vide
 uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 uv run ../utils/scripts/get_sintel.py     # the benchmark clips -> datasets/sintel/clips
 uv run ../utils/scripts/get_bsds.py       # BSDS500 validation images -> datasets/bsds/val
+uv run ../utils/scripts/get_paintings.py --categories all   # art in 15 categories -> datasets/art
 ```
 
 Every option is in v0.1's [usage guide](../style-transfer-world-model.v0.1/docs/usage.md) and
-[benchmark guide](../style-transfer-world-model.v0.1/docs/benchmark.md), and in v0.2's
-[usage guide](../style-transfer-world-model.v0.2/docs/usage.md) for `get_bsds.py`.
+[benchmark guide](../style-transfer-world-model.v0.1/docs/benchmark.md), in v0.2's
+[usage guide](../style-transfer-world-model.v0.2/docs/usage.md) for `get_bsds.py`, and in semantic
+STWM v1.0's [usage guide](../semantic-style-transfer-world-model.v1.0/docs/usage.md) for the art
+categories.
 
 ## Moving data from the old `data/` folders
 
@@ -77,5 +82,7 @@ already decoded stay valid after the move.
 ## Licences
 
 DAVIS is for research use (davischallenge.org). The paintings are public domain (CC0 images from the
-Art Institute of Chicago). MPI Sintel's terms are in the README inside each archive. The Berkeley
+Art Institute of Chicago). The art in `art/` is CC0 (Art Institute of Chicago, Cleveland Museum of
+Art) or, from Openverse, CC0 or marked public domain by default; each image's licence is in its
+folder's SOURCES.csv. MPI Sintel's terms are in the README inside each archive. The Berkeley
 Segmentation Dataset (BSDS500) is for research use.
