@@ -75,8 +75,10 @@ At inference, for a clip and one or more reference images:
 2. **Entities.** A Ward merge tree over windows of 16 frames (cells joined to their neighbours and,
    along the optical flow, to the next frame), cut at its most persistent level, ids linked from
    window to window, then softened by a random walk and averaged along the flow. This is v0.2's
-   entity machinery, now shared in `utils/`. The **background** is the entity that holds most of the
-   frame's border over the clip.
+   entity machinery, now shared in `utils/`. The windows' trees do not depend on each other, so
+   `workers` processes can build them at once; the linking stays in order, so the labels are the
+   same for any number of workers. The **background** is the entity that holds most of the frame's
+   border over the clip.
 3. **Cutoffs.** Each entity's thickness is twice its largest distance to another entity or to the
    frame edge, the median over the frames where it appears. Its cutoff is `cutoff_fraction` times
    that (the background uses `background_fraction`), clamped to 0.5-8 cells. One number per entity
@@ -85,7 +87,10 @@ At inference, for a clip and one or more reference images:
    set of statistics per clip).
 5. **Keep the coarse bands.** Per entity, a normalised convolution: L z = Σ_k m_k (g_k ∗ (m_k z)) /
    (g_k ∗ m_k), with m_k the entity's soft mask and g_k a Gaussian of its cutoff. Each entity is
-   averaged only with itself, so the outline does not melt into the background.
+   averaged only with itself, so the outline does not melt into the background. The Gaussian is
+   separable, so it is applied as two small matrix products (along the rows, then the columns) on
+   the masked latents and the mask together, one entity at a time: the memory does not grow with
+   the number of entities.
 6. **Generate.** G reads the kept bands, three guide maps (log cutoff, outlines, fixed cells) and the
    world code, and writes g. The projection keeps G's coarse bands out of the fixed cells; `slack`
    frees a band of cells around each outline; `strength` blends from the shifted input (0) to the full
@@ -155,14 +160,15 @@ parameters and a receptive field of 65 cells.
 **Cost, measured** on a 4-core cloud CPU (Intel Xeon at 2.3 GHz, PyTorch 2.15), with the real
 encoder and v0.1's decoder:
 
-* Training: 0.85 s per step of 16 crops at 128 pixels (19 crops per second), 2.1 GB peak RAM. The
-  default 50,000 steps would take about 12 hours. Building the latent cache for 10 videos (60 kept
+* Training: 0.57 s per step of 16 crops at 128 pixels (28 crops per second), 2.0 GB peak RAM. The
+  default 50,000 steps would take about 8 hours. Building the latent cache for 10 videos (60 kept
   frames each) and 37 paintings at both scales took 27 s.
-* Inference at 480p (first 32 frames of DAVIS paragliding): 1.33 s per frame (encoding 0.26, entities
-  0.52, generator and decoder 0.44), 2.45 GB peak RAM. At the default size (176 pixels, the largest
-  training scale): 0.17 s per frame, 1.16 GB.
-* Working memory at 480p, 8 frames at a time: G +0.38 GB; the per-entity low-pass +0.75 GB with 5
-  entities and +1.8 GB with 12, the largest single cost (it holds one copy of the latents per entity).
+* Inference at 480p (first 32 frames of DAVIS paragliding): 1.36 s per frame (encoding 0.27, entities
+  0.68, generator and decoder 0.41), 2.7 GB peak RAM. With 4 workers for the entity trees: 1.06 s
+  per frame (entities 0.38), and each worker holds one window's tree, about 0.8 GB more. At the
+  default size (176 pixels, the largest training scale): 0.14 s per frame, 1.2 GB.
+* Working memory at 480p, 8 frames at a time: G +0.38 GB; the per-entity low-pass +0.28 GB, the
+  same for 5 entities or 12.
 
 ## Data
 
@@ -198,8 +204,11 @@ with the frame; the cutoffs already follow each object's size in cells.
   searches a day, so filling the modern categories may take more than one run.
 * **Baselines.** v0.1 and v0.2 on the same clips and worlds, and the shift alone (`strength 0`),
   are the baselines the trained G has to beat, with two seeds or more.
-* **Speed.** The per-entity low-pass grows with the number of entities, and the entity tree is the
-  slowest step at 480p.
+* **Speed.** The entity tree is still the slowest step at 480p, about half the time with one
+  worker: scikit-learn's Ward runs a Python loop over every merge (about 97,000 for a 16-frame
+  window at 480p), and over 40% of that time goes into comparing NumPy numbers in its heap. A rewrite in plain
+  Python with Python numbers in the heap was measured no faster (8.2 s against 9.2 s for one window),
+  so only compiled code would remove it.
 
 ## The shared code
 
@@ -235,7 +244,7 @@ default; any wider licence chosen with `--licenses` needs the attribution record
 
 ## How it was tested
 
-* **Unit tests with known answers** (47 tests, synthetic data, random weights, about 25 s): the world
+* **Unit tests with known answers** (50 tests, synthetic data, random weights, about 25 s): the world
   code is each channel's mean and log spread; the shift lands exactly on the target code; the
   low-pass keeps constants, does not leak across entities and removes detail finer than the cutoff;
   the projection returns the kept bands when G writes nothing, cannot change an entity's mean, and
@@ -246,12 +255,19 @@ default; any wider licence chosen with `--licenses` needs the attribution record
   gradients reach only the module being trained; G overfits one batch (rebuild error below 15% of the
   blur's); held-out numbers at initialisation are exactly rebuild ratio 1, world effect 0, drift 0;
   an entity's thickness and the background are found on known label maps; strength 0 without the
-  shift decodes the input exactly; results are deterministic.
+  shift decodes the input exactly; results are deterministic; worker processes give the same entity
+  labels as one process, in order and with no more jobs handed out than workers.
 * **The smoke run** (procedural data, random encoder, both stages and a resume, about 10 s) and the
   scripts end to end on a synthetic clip.
 * **Real weights, plumbing only**: the semantic stage for 40 steps with the real encoder and v0.1's
   decoder on 10 DAVIS training clips and 37 paintings, then stylisation of a held-out DAVIS clip at
   176 and 480 pixels. These gave the costs above; they say nothing about quality.
+* **The speed-ups** (training 0.87 to 0.57 s per step; inference at 480p 1.49 to 1.36 s per frame,
+  1.06 with 4 tree workers; same machine, medians of 3 to 5 runs) were checked against the code
+  before them: every logged loss of the smoke run within 3e-5 relative, latents and losses of a
+  fixed-seed training step within float32 rounding (2.4e-6 absolute), the same entity labels and memberships,
+  and output frames equal except 0.002% of values that differ by one level (float32 rounding in the
+  low-pass and in G's channels-last layout).
 * **The shared code**: the tests of `utils/` (including the downloader against a fake server), v0.1
   and v0.2 pass; v0.2's output on a synthetic clip is byte-identical before and after its entity
   code moved to `utils/`.
