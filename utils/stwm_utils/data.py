@@ -52,7 +52,7 @@ def list_files(dirs: list[str | Path], exts: set[str]) -> list[Path]:
     return sorted(set(out))
 
 
-def _resize_short(img: np.ndarray, short: int) -> np.ndarray:
+def resize_short(img: np.ndarray, short: int) -> np.ndarray:
     """Resize so the short side is `short` px: area filter to shrink, bicubic to enlarge."""
     import cv2
 
@@ -88,7 +88,7 @@ def read_video(path: str | Path, short: int | None = None, max_frames: int = 10_
             break
         if i >= start and (i - start) % frame_step == 0:
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-            frames.append(_resize_short(rgb, short) if short else rgb)
+            frames.append(resize_short(rgb, short) if short else rgb)
         i += 1
     cap.release()
     return frames, fps / frame_step
@@ -101,7 +101,7 @@ def read_image(path: str | Path, short: int | None = None) -> np.ndarray:
     if bgr is None:
         raise OSError(f"cannot read image {path}")
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-    return _resize_short(rgb, short) if short else rgb
+    return resize_short(rgb, short) if short else rgb
 
 
 def write_video(path: str | Path, frames: list[np.ndarray], fps: float = 24.0) -> None:

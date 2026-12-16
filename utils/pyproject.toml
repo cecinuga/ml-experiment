@@ -13,6 +13,8 @@ dependencies = [
     "opencv-python-headless>=4.9",
     "trainboard",                 # the training dashboard, ../training-dashboard
     "python-dotenv>=1.0",         # HF_TOKEN and HF_HUB_CACHE from a version's .env (stwm_utils/hub.py)
+    "scikit-learn>=1.4",          # Ward linkage for the entity trees (stwm_utils/tree.py)
+    "scipy>=1.11",                # sparse graphs and matching (tree.py, memberships.py)
 ]
 
 [project.optional-dependencies]

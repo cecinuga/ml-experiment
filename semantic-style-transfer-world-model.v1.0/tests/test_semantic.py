@@ -1,0 +1,105 @@
+"""The semantic stage: its state at initialisation, where gradients go, overfitting one batch, and the smoke run
+end to end with a resume."""
+
+from __future__ import annotations
+
+import os
+
+import torch
+from conftest import ROOT, smoke_overrides
+
+from stwm.config import load_config
+from stwm.critics import PatchCritic, WorldCritic, random_patches
+from stwm.generator import Generator
+from stwm.semantic import Step
+from stwm.world import fixed_map, random_entities, world_code
+
+
+def batch(seed: int = 0, b: int = 2, c: int = 8, n: int = 8):
+    g = torch.Generator().manual_seed(seed)
+    z = torch.randn(b, c, n, n, generator=g)
+    masks, sig = random_entities(b, 2, n, n, 1.5, 0.2, (0.5, 2.0), g)
+    return z, masks, sig, fixed_map(masks, 0)
+
+
+def test_output_is_the_kept_bands_at_init():
+    z, masks, sig, fixed = batch()
+    G = Generator(8, 16, [16], [2])
+    zt, s, out = Step(G).run(z, world_code(z), world_code(z.flip(0)), masks, sig, fixed)
+    assert torch.equal(out, s)
+
+
+def test_gradients_reach_only_the_module_being_trained():
+    z, masks, sig, fixed = batch()
+    G, C, P = Generator(8, 16, [16], [2]), WorldCritic(8, 16, [16], [1]), PatchCritic(8, 4, 16, 1, hidden=16)
+    torch.nn.init.normal_(G.head[1].weight, std=0.1)
+    w2 = world_code(z.flip(0))
+    for m in (C, P):
+        m.requires_grad_(False)
+    _, _, out = Step(G).run(z, world_code(z), w2, masks, sig, fixed)
+    (-C(out, w2).mean() - P(random_patches(out, 2, 4), random_patches(z, 2, 4)).mean()).backward()
+    assert all(p.grad is not None for p in G.parameters() if p.requires_grad)
+    assert all(p.grad is None for m in (C, P) for p in m.parameters())
+    G.zero_grad(set_to_none=True)
+    G.requires_grad_(False)
+    for m in (C, P):
+        m.requires_grad_(True)
+    C(out.detach(), w2).mean().backward()
+    assert all(p.grad is None for p in G.parameters())
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in C.parameters())
+
+
+def test_overfits_one_batch():
+    """With its own world code G must be able to put back the detail the low-pass removed: on one fixed batch the
+    rebuild error has to fall far below the error of the kept bands alone."""
+    torch.manual_seed(0)
+    z, masks, sig, fixed = batch(b=2)
+    G = Generator(8, 16, [32], [3])
+    opt = torch.optim.Adam(G.parameters(), lr=3e-3)
+    step, w = Step(G), world_code(z)
+    zt, s, _ = step.run(z, w, w, masks, sig, fixed)
+    start = (s - zt).abs().mean().item()
+    for _ in range(300):
+        zt, _, out = step.run(z, w, w, masks, sig, fixed)
+        loss = (out - zt).abs().mean()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+    assert loss.item() < 0.15 * start
+
+
+def test_smoke_run_and_resume(smoke_ckpts):
+    from stwm.semantic import train_semantic
+
+    tmp, dec, sem = smoke_ckpts
+    ck = torch.load(sem, weights_only=False)
+    assert ck["kind"] == "semantic" and ck["step"] == 12 and "world_critic" not in ck
+    runs = sorted((tmp / "ck" / "semantic").iterdir())
+    last = runs[-1] / "last.pt"
+    full = torch.load(last, weights_only=False)
+    assert {"world_critic", "patch_critic", "opt_g", "opt_c", "ada", "generator_ema"} <= set(full)
+    cwd = os.getcwd()
+    os.chdir(ROOT)
+    try:
+        out = train_semantic(load_config("configs/smoke.toml", smoke_overrides(tmp) + ["semantic.steps=14"]),
+                             str(dec), resume=str(last))
+    finally:
+        os.chdir(cwd)
+    assert torch.load(out, weights_only=False)["step"] == 14
+    run_json = next((tmp / "runs").glob(f"{full['run_id']}*/run.json"))
+    assert "Resumed" in (run_json.parent / "events.jsonl").read_text()
+
+
+def test_validation_numbers_at_init():
+    """G writes nothing at step 0: the rebuild ratio is exactly 1, and there is no world effect and no drift."""
+    from types import SimpleNamespace
+
+    from stwm.semantic import evaluate
+
+    z, masks, sig, fixed = batch(b=3)
+    g = torch.Generator().manual_seed(9)
+    t = torch.randn(2, 8, 8, 8, generator=g) * 0.5 + 1
+    val = SimpleNamespace(z=z, z_code=z.roll(1, -1), t=t, t_code=t.roll(1, -2), masks=masks, sigmas=sig, fixed=fixed)
+    ev, pics = evaluate(Generator(8, 16, [16], [2]), val)
+    assert ev["val/rec_ratio"] == 1.0 and ev["val/world_effect"] == 0.0 and ev["val/drift"] == 0.0
+    assert len(pics["outs"]) == 2
