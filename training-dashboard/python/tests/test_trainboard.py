@@ -10,7 +10,7 @@ import pytest
 
 from trainboard import Run, list_runs, read_run
 from trainboard.logger import encode_png, read_jsonl
-from trainboard.server import RunIndex, make_handler
+from trainboard.server import RunIndex, find_logdirs, make_handler
 
 
 def test_run_writes_the_documented_files(tmp_path):
@@ -102,5 +102,46 @@ def test_server_api(tmp_path):
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(f"{base}/runs/{run.id}/media/..%2frun.json")
         assert b"not built" in urllib.request.urlopen(base + "/").read()
+    finally:
+        httpd.shutdown()
+
+
+def test_find_logdirs_finds_every_project_runs_folder_and_skips_the_rest(tmp_path):
+    for d in ("v0.1/runs", "v0.2/runs", "group/v1.0/runs", "runs",  # wanted, the root's own included
+              ".venv/lib/runs", "node_modules/x/runs", "datasets/runs",  # skipped folders
+              "v0.1/runs/20260101-000000-a/runs",  # inside a log dir: a run's content, not a project
+              "a/b/c/runs"):  # deeper than DISCOVER_DEPTH
+        (tmp_path / d).mkdir(parents=True)
+    found = [p.relative_to(tmp_path).as_posix() for p in find_logdirs(tmp_path)]
+    assert found == ["group/v1.0/runs", "runs", "v0.1/runs", "v0.2/runs"]
+    assert find_logdirs(tmp_path / "missing") == []
+
+
+def test_run_index_under_a_root_sees_new_projects_and_labels_their_source(tmp_path):
+    with Run(tmp_path / "proj-a" / "runs", name="a", system_every_s=None):
+        pass
+    index = RunIndex([], [tmp_path])
+    assert [(r["name"], r["source"]) for r in index.runs()] == [("a", "proj-a")]
+    # A project that starts logging after the server started appears at the next rescan.
+    with Run(tmp_path / "proj-b" / "runs", name="b", system_every_s=None) as run_b:
+        pass
+    found = index.find(run_b.id)
+    assert found is not None and found["source"] == "proj-b"
+    assert sorted(r["source"] for r in index.runs()) == ["proj-a", "proj-b"]
+    # The same folder given as a log dir and found under the root is read once.
+    assert len(RunIndex([(tmp_path / "proj-a" / "runs")], [tmp_path]).runs()) == 2
+
+
+def test_server_api_reports_the_source_of_each_run(tmp_path):
+    with Run(tmp_path / "proj" / "runs", name="api", system_every_s=None) as run:
+        pass
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(RunIndex([], [tmp_path]), tmp_path / "no-ui"))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        get = lambda p: json.loads(urllib.request.urlopen(base + p).read())  # noqa: E731
+        assert get("/api/runs")[0]["source"] == "proj"
+        assert get(f"/api/runs/{run.id}")["source"] == "proj"
+        assert get("/api/health")["logdirs"] == [str(tmp_path / "proj" / "runs")]
     finally:
         httpd.shutdown()

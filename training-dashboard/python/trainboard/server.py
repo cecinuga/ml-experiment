@@ -12,6 +12,10 @@ It serves the built React app and a read-only JSON API over the run folders:
 The browser polls every couple of seconds and only receives what is new, so a
 run with a million logged points costs nothing to keep open.
 It binds to 127.0.0.1 by default: the dashboard is for your own machine.
+
+Besides fixed log dirs it can watch roots (`trainboard serve --root ..`): every
+folder called `runs` under a root is a log dir, found again at each rescan, so
+a project folder that starts logging appears without restarting the server.
 """
 
 from __future__ import annotations
@@ -29,6 +33,11 @@ from .logger import list_runs, read_jsonl, read_run
 
 STALE_AFTER_S = 120  # a "running" run that has not written anything for this long is shown as stalled
 STREAMS = {"scalars", "events", "media"}
+LOGDIR_NAME = "runs"  # the folder name every experiment here logs to (the configs' default run.logdir)
+# Folders that never hold log dirs and can be large or deep: not walked when discovering under a root.
+# Hidden folders (.git, .venv) are skipped too.
+SKIP_DIRS = {"node_modules", "datasets", "checkpoints", "cache", "__pycache__"}
+DISCOVER_DEPTH = 3  # <root>/<project>/runs is depth 2; one more level leaves room for a nested project
 
 
 def default_web_dir() -> Path:
@@ -39,36 +48,76 @@ def default_web_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
-class RunIndex:
-    """Maps run ids to folders across one or more log dirs; rescans at most every 2 s."""
+def find_logdirs(root: Path, max_depth: int = DISCOVER_DEPTH) -> list[Path]:
+    """Every folder named LOGDIR_NAME under `root` (root itself included), at most `max_depth` levels down.
 
-    def __init__(self, logdirs: list[Path]):
-        self.logdirs = logdirs
+    Hidden folders and SKIP_DIRS are not entered, nor is a log dir once found (its run folders
+    are not projects). Returns sorted paths; an absent root gives [].
+    """
+    root = Path(root)
+    found = []
+    for here, subdirs, _files in os.walk(root):
+        here_p = Path(here)
+        depth = len(here_p.relative_to(root).parts)
+        if here_p.name == LOGDIR_NAME:
+            found.append(here_p)
+            subdirs.clear()
+            continue
+        if depth >= max_depth:
+            subdirs.clear()
+            continue
+        subdirs[:] = [d for d in subdirs if not d.startswith(".") and d not in SKIP_DIRS]
+    return sorted(found)
+
+
+class RunIndex:
+    """Maps run ids to folders across fixed log dirs and the log dirs under roots; rescans at most every 2 s.
+
+    Each run's metadata gets `source`: the name of the folder holding its log dir (the project
+    or version folder it was logged from), which the UI uses to tell projects apart.
+    """
+
+    def __init__(self, logdirs: list[Path], roots: list[Path] | None = None):
+        self.logdirs = list(logdirs)
+        self.roots = list(roots or [])
         self._lock = threading.Lock()
         self._at = 0.0
         self._runs: list[dict] = []
+
+    def watched(self) -> list[Path]:
+        """The fixed log dirs, then those found under the roots right now; each folder once."""
+        dirs = list(self.logdirs)
+        for root in self.roots:
+            dirs += find_logdirs(root)
+        return list(dict.fromkeys(dirs))  # a folder given by --logdir and found by --root is read once
 
     def runs(self) -> list[dict]:
         with self._lock:
             if time.time() - self._at > 2.0:
                 runs = []
-                for d in self.logdirs:
+                for d in self.watched():
                     for meta in list_runs(d):
                         meta["_logdir"] = str(d)
+                        meta["source"] = d.parent.name
                         runs.append(meta)
                 runs.sort(key=lambda m: m.get("created", 0), reverse=True)
                 self._runs, self._at = runs, time.time()
             return self._runs
 
-    def dir_of(self, run_id: str) -> Path | None:
+    def find(self, run_id: str) -> dict | None:
+        """The indexed metadata of a run (with `_dir` and `source`), or None."""
         for m in self.runs():
             if m.get("id") == run_id:
-                return Path(m["_dir"])
+                return m
         self._at = 0.0  # maybe it was just created: rescan once
         for m in self.runs():
             if m.get("id") == run_id:
-                return Path(m["_dir"])
+                return m
         return None
+
+    def dir_of(self, run_id: str) -> Path | None:
+        found = self.find(run_id)
+        return Path(found["_dir"]) if found else None
 
 
 def _effective_status(meta: dict) -> str:
@@ -82,7 +131,7 @@ def _effective_status(meta: dict) -> str:
 def summarize(meta: dict) -> dict:
     """What the run list shows: identity, progress, headline values and gate counts by status."""
     keep = ("id", "name", "experiment", "description", "tags", "created", "updated", "ended",
-            "stage", "progress", "stages")
+            "stage", "progress", "stages", "source")
     out = {k: meta.get(k) for k in keep}
     out["status"] = _effective_status(meta)
     out["logdir"] = meta.get("_logdir")
@@ -155,16 +204,18 @@ def make_handler(index: RunIndex, web_dir: Path):
                 self._json([summarize(m) for m in index.runs()])
                 return
             if len(parts) >= 2 and parts[0] == "runs":
-                run_dir = index.dir_of(parts[1])
-                if run_dir is None:
+                found = index.find(parts[1])
+                if found is None:
                     self._error(404, f"no run {parts[1]!r}")
                     return
+                run_dir = Path(found["_dir"])
                 if len(parts) == 2:
                     meta = read_run(run_dir)
                     if meta is None:
                         self._error(404, "run.json unreadable")
                         return
                     meta["status"] = _effective_status(meta)
+                    meta["source"] = found["source"]
                     self._json(meta)
                     return
                 if len(parts) == 3 and parts[2] in STREAMS:
@@ -176,7 +227,8 @@ def make_handler(index: RunIndex, web_dir: Path):
                     self._json({"records": records, "offset": nxt})
                     return
             if parts == ["health"]:
-                self._json({"ok": True, "logdirs": [str(d) for d in index.logdirs]})
+                self._json({"ok": True, "logdirs": [str(d) for d in index.watched()],
+                            "roots": [str(r) for r in index.roots]})
                 return
             self._error(404, "unknown endpoint")
 
@@ -217,16 +269,27 @@ def make_handler(index: RunIndex, web_dir: Path):
 
 
 def serve(logdirs: list[str | os.PathLike], host: str = "127.0.0.1", port: int = 6006,
-          web_dir: str | os.PathLike | None = None) -> None:
-    """Serve the dashboard for these log folders until Ctrl+C (binds to this machine only by default)."""
+          web_dir: str | os.PathLike | None = None, roots: list[str | os.PathLike] | None = None) -> None:
+    """Serve the dashboard until Ctrl+C (binds to this machine only by default).
+
+    logdirs are created if missing; every `runs` folder under each of `roots` (which must
+    exist) is watched too, including ones created while the server runs.
+    """
     dirs = [Path(d).resolve() for d in logdirs]
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)
+    root_dirs = [Path(r).resolve() for r in roots or []]
+    for r in root_dirs:
+        if not r.is_dir():
+            raise SystemExit(f"trainboard: --root {r} is not a folder; give the folder that holds your projects")
+    index = RunIndex(dirs, root_dirs)
     web = Path(web_dir) if web_dir else default_web_dir()
-    httpd = ThreadingHTTPServer((host, port), make_handler(RunIndex(dirs), web))
+    httpd = ThreadingHTTPServer((host, port), make_handler(index, web))
     httpd.daemon_threads = True
     shown = "localhost" if host in ("127.0.0.1", "::1") else host
-    print(f"trainboard: watching {', '.join(map(str, dirs))}")
+    for r in root_dirs:
+        print(f"trainboard: watching every {LOGDIR_NAME}/ folder under {r}")
+    print(f"trainboard: watching {', '.join(map(str, index.watched())) or 'nothing yet'}")
     print(f"trainboard: open http://{shown}:{port}  (Ctrl+C to stop)")
     if not (web / "index.html").exists():
         print(f"trainboard: UI not built ({web} missing). Run `npm install && npm run build` in training-dashboard/web.")

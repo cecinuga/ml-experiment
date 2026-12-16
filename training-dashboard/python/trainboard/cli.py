@@ -71,7 +71,10 @@ def main(argv: list[str] | None = None) -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="serve the dashboard for one or more log dirs")
     s.add_argument("--logdir", action="append", default=None,
-                   help="folder that holds run folders (repeat to watch several; default: runs)")
+                   help="folder that holds run folders (repeat to watch several; default: runs, unless --root is given)")
+    s.add_argument("--root", action="append", default=None,
+                   help="watch every runs/ folder under this folder, new ones included (repeatable); "
+                        "e.g. --root .. from a project folder shows the whole repository")
     s.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1: this machine only)")
     s.add_argument("--port", type=int, default=6006)
     s.add_argument("--web", default=None, help="folder of the built UI (default: training-dashboard/web/dist)")
@@ -81,7 +84,8 @@ def main(argv: list[str] | None = None) -> None:
     d.add_argument("--delay", type=float, default=0.01, help="seconds between fake steps")
     args = p.parse_args(argv)
     if args.cmd == "serve":
-        serve(args.logdir or ["runs"], host=args.host, port=args.port, web_dir=args.web)
+        logdirs = args.logdir or ([] if args.root else ["runs"])
+        serve(logdirs, host=args.host, port=args.port, web_dir=args.web, roots=args.root)
     elif args.cmd == "demo":
         demo(args.logdir, steps=args.steps, delay=args.delay)
 

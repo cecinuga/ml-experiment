@@ -19,11 +19,14 @@ interface Props {
 export function Sidebar({ runs, error, selected, compare, onSelect, onToggleCompare, theme, onTheme }: Props) {
   const [q, setQ] = useState("");
   const groups = useMemo(() => {
+    // Watching several projects (e.g. `serve --root ..`): group by the folder each run came from,
+    // since versions of one project share an experiment name. One project: group by experiment.
+    const bySource = new Set((runs ?? []).map((r) => r.source)).size > 1;
     const m = new Map<string, RunSummary[]>();
     for (const r of runs ?? []) {
-      const hay = `${r.name} ${r.experiment} ${r.id} ${(r.tags ?? []).join(" ")}`.toLowerCase();
+      const hay = `${r.name} ${r.experiment} ${r.source} ${r.id} ${(r.tags ?? []).join(" ")}`.toLowerCase();
       if (q && !hay.includes(q.toLowerCase())) continue;
-      const k = r.experiment || "Other runs";
+      const k = (bySource ? r.source : r.experiment) || "Other runs";
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(r);
     }
@@ -53,7 +56,7 @@ export function Sidebar({ runs, error, selected, compare, onSelect, onToggleComp
       </div>
       <div className="run-list">
         {error && <p className="muted" style={{ padding: 8 }}>Cannot reach the server: {error}</p>}
-        {runs && runs.length === 0 && <p className="muted" style={{ padding: 8 }}>No runs yet in this log dir.</p>}
+        {runs && runs.length === 0 && <p className="muted" style={{ padding: 8 }}>No runs yet in the watched folders.</p>}
         {groups.map(([exp, rs]) => (
           <div key={exp}>
             <div className="run-group-title">{exp}</div>

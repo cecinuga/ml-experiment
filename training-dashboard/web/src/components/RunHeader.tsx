@@ -100,6 +100,7 @@ export function RunHeader({ run }: { run: RunData }) {
         <div className="run-title-row">
           <h1>{meta.name}</h1>
           <StatusBadge status={meta.status} />
+          {meta.source && <span className="chip" title="Folder the run was logged from">{meta.source}</span>}
           {meta.experiment && <span className="chip">{meta.experiment}</span>}
           {(meta.tags ?? []).map((t) => <span key={t} className="chip">{t}</span>)}
         </div>

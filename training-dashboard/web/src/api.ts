@@ -80,6 +80,8 @@ export interface RunMeta {
   latest: Record<string, Latest>;
   progress: Progress;
   environment: Record<string, unknown>;
+  /** Folder holding the run's log dir (project or version), added by the server. */
+  source?: string;
 }
 
 export interface RunSummary {
@@ -96,6 +98,8 @@ export interface RunSummary {
   progress: Progress;
   stages: Stage[];
   logdir: string;
+  /** Folder holding the run's log dir (project or version), e.g. style-transfer-world-model.v0.2. */
+  source: string;
   headline: Record<string, Latest>;
   gates: Record<GateStatus, number>;
 }
