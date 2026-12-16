@@ -60,6 +60,11 @@ closed rising above the shift-only baseline, and the drift of the kept bands sta
 pictures: does content turn into something that belongs to the target world?"""
 
 
+# Channels-last (NHWC) for G, the critics and their inputs: their convolution stacks ran about 1.4 times faster
+# per training step in it on a 4-core CPU (AGENTS.md, T2), with the same results to float32 rounding.
+CL = torch.channels_last
+
+
 # ---------------------------------------------------------------------------------------------- building blocks
 
 
@@ -307,11 +312,11 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
 
         C = E.info.channels
         gargs, (wargs, pargs) = generator_args(cfg), critic_args(cfg)
-        G = Generator(C, 2 * C, **gargs).to(device)
+        G = Generator(C, 2 * C, **gargs).to(device, memory_format=CL)
         G_ema = copy.deepcopy(G).eval()
         _requires_grad(G_ema, False)
-        Cw = WorldCritic(C, 2 * C, **wargs).to(device)
-        Pc = PatchCritic(C, **pargs).to(device)
+        Cw = WorldCritic(C, 2 * C, **wargs).to(device, memory_format=CL)
+        Pc = PatchCritic(C, **pargs).to(device, memory_format=CL)
         run.add_model("G generator", G, role="semantic generator", source="trained in this run",
                       description=f"FiLM ConvNeXt blocks {gargs['blocks']} at widths {gargs['widths']}; receptive "
                                   f"field {G.receptive_field()} cells. Writes only detail finer than each entity's "
@@ -364,6 +369,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
         t_last, items = time.time(), 0
         for step in range(start, sc.steps):
             b = {k: v.to(device) for k, v in next(stream).items()}
+            b = {k: v.contiguous(memory_format=CL) if v.dim() == 4 else v for k, v in b.items()}
             z, B = b["z"], b["z"].shape[0]
             w_src, w_own, w2 = world_code(z), world_code(b["z_code"]), world_code(b["z2_code"])
             masks, sigmas = random_entities(B, ec.k_max, S, S, ec.smooth, ec.temperature,
@@ -373,27 +379,32 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             slack = slack.long().to(device)
             fixed = fixed_map(masks, slack)
 
-            # ---- generator step
+            # ---- generator step: the rebuild, the swap and the next frame in one batched pass through G (each item
+            # is independent in G, so this is the same as three passes, and faster on small crops)
             _requires_grad(Cw, False)
             _requires_grad(Pc, False)
-            zt, _, out_rec = step_fn.run(z, w_src, w_own, masks, sigmas, fixed)
+            sel = b["has_next"] > 0
+            use_next = temporal and bool(sel.any())
+            parts = [(z, w_src, w_own, masks, sigmas, fixed), (z, w_src, w2, masks, sigmas, fixed)]
+            if use_next:
+                bk, vd = b["back"][sel], b["valid"][sel]
+                m_n = warp(masks[sel], bk)
+                m_n = m_n / m_n.sum(1, keepdim=True).clamp_min(1e-6)
+                parts.append((b["z_next"][sel], w_src[sel], w2[sel], m_n, sigmas[sel], fixed_map(m_n, slack[sel])))
+            zt_all, _, out_all = step_fn.run(*(torch.cat(x) for x in zip(*parts)))
+            sizes = [len(p[0]) for p in parts]
+            zts, outs = zt_all.split(sizes), out_all.split(sizes)
+            zt, out_rec, zt2, out_sw = zts[0], outs[0], zts[1], outs[1]
             l_rec = (out_rec - zt).abs().mean()
-            zt2, _, out_sw = step_fn.run(z, w_src, w2, masks, sigmas, fixed)
             fake = augment(out_sw, ada.p, sc.aug_shift, sc.aug_cutout, gen)
             l_world = F.softplus(-Cw(fake, w2)).mean()
             l_patch = F.softplus(-Pc(random_patches(fake, cc.patches, cc.patch, gen),
                                      augment(b["refs"].flatten(0, 1), ada.p, 0, 0, gen).view_as(b["refs"]))).mean()
             l_code = (world_code(out_sw)[:, C:] - w2[:, C:]).abs().mean()
             l_temp = z.new_zeros(())
-            sel = b["has_next"] > 0
-            if temporal and bool(sel.any()):
-                bk, vd = b["back"][sel], b["valid"][sel]
-                m_n = warp(masks[sel], bk)
-                m_n = m_n / m_n.sum(1, keepdim=True).clamp_min(1e-6)
-                f_n = fixed_map(m_n, slack[sel])
-                zt_n, _, out_n = step_fn.run(b["z_next"][sel], w_src[sel], w2[sel], m_n, sigmas[sel], f_n)
-                d_out = out_n - warp(out_sw[sel], bk)
-                d_in = zt_n - warp(zt2[sel], bk)
+            if use_next:
+                d_out = outs[2] - warp(out_sw[sel], bk)
+                d_in = zts[2] - warp(zt2[sel], bk)
                 l_temp = (vd * (d_out - d_in).abs()).sum() / (vd.sum() * C).clamp_min(1.0)
             loss_g = (sc.w_rec * l_rec + sc.w_world * l_world + sc.w_patch * l_patch + sc.w_code * l_code
                       + sc.w_temporal * l_temp)
@@ -407,21 +418,22 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
                 for be, bb in zip(G_ema.buffers(), G.buffers()):
                     be.copy_(bb)
 
-            # ---- critic step
+            # ---- critic step: real, generated and mismatched latents in one pass of C, real and generated patches in
+            # one pass of P (the augmentations draw from the generator in the same order as one call each would)
             _requires_grad(Cw, True)
             _requires_grad(Pc, True)
             real = augment(b["z2"], ada.p, sc.aug_shift, sc.aug_cutout, gen)
             fake = augment(out_sw.detach(), ada.p, sc.aug_shift, sc.aug_cutout, gen)
-            d_real, d_fake = Cw(real, w2), Cw(fake, w2)
+            mis = augment(z, ada.p, sc.aug_shift, sc.aug_cutout, gen)
+            d_real, d_fake, d_mis = Cw(torch.cat([real, fake, mis]), w2.repeat(3, 1)).split(B)
             ada.observe(d_real)
             loss_c = F.softplus(-d_real).mean() + F.softplus(d_fake).mean()
             far = ((w_own - w2).norm(dim=1) > (w_own - w2).norm(dim=1).median()).float()
-            d_mis = Cw(augment(z, ada.p, sc.aug_shift, sc.aug_cutout, gen), w2)
             if sc.mismatch > 0:
                 loss_c = loss_c + sc.mismatch * (far * F.softplus(d_mis)).sum() / far.sum().clamp_min(1.0)
-            refs = b["refs"]
-            p_real = Pc(random_patches(real, cc.patches, cc.patch, gen), refs)
-            p_fake = Pc(random_patches(fake, cc.patches, cc.patch, gen), refs)
+            p_both = Pc(torch.cat([random_patches(real, cc.patches, cc.patch, gen),
+                                   random_patches(fake, cc.patches, cc.patch, gen)], 1), b["refs"])
+            p_real, p_fake = p_both.split(cc.patches, 1)
             loss_c = loss_c + F.softplus(-p_real).mean() + F.softplus(p_fake).mean()
             r1 = z.new_zeros(())
             if sc.r1_gamma > 0 and step % sc.r1_every == 0:
@@ -444,7 +456,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
                         "critic/real": d_real.mean().item(), "critic/fake": d_fake.mean().item(),
                         "critic/mismatch": d_mis.mean().item(), "aug/p": ada.p,
                         "optim/grad_norm_g": gn_g.item(), "optim/grad_norm_c": gn_c.item()}
-                if temporal and bool(sel.any()):
+                if use_next:
                     vals["semantic/temporal"] = l_temp.item()
                 if r1.item() > 0:
                     vals["critic/r1"] = r1.item()
