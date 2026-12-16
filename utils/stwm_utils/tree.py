@@ -116,7 +116,8 @@ def _fine_regions(X: np.ndarray, edges: np.ndarray, m: int) -> np.ndarray:
     A = sparse.coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(n, n)).tocsr()
     A = ((A + A.T) > 0).astype(np.float64)
     model = AgglomerativeClustering(n_clusters=m, linkage="ward", connectivity=A)
-    return model.fit(X.astype(np.float64)).labels_.astype(np.int64)
+    # copy=False: cells that are float64 already are not copied (150 MB for a 16-frame window at 480p)
+    return model.fit(X.astype(np.float64, copy=False)).labels_.astype(np.int64)
 
 
 def build_tree(X: np.ndarray, edges: np.ndarray, fine_regions: int = 512, strength: np.ndarray | None = None,
@@ -128,7 +129,7 @@ def build_tree(X: np.ndarray, edges: np.ndarray, fine_regions: int = 512, streng
     """
     fine = _fine_regions(X, edges, fine_regions)
     m = int(fine.max()) + 1
-    X = X.astype(np.float64)
+    X = X.astype(np.float64, copy=False)
     n_r = np.bincount(fine, minlength=m).astype(np.float64)
     s_r = np.zeros((m, X.shape[1]))
     np.add.at(s_r, fine, X)
