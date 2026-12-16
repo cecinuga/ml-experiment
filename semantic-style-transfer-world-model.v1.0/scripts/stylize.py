@@ -92,6 +92,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="short side processed; 0 = the largest scale G was trained at. "
                          f"Default: {D.frame_size}")
     sz.add_argument("--max-frames", type=int, metavar="N", help=f"at most the first N frames. Default: {D.max_frames}")
+    sz.add_argument("--workers", type=int, metavar="N",
+                    help="processes building the entity trees at once, same result; 0 = one per CPU core. Each "
+                         f"takes about 0.8 GB at 480p. Default: {D.workers}")
     sz.add_argument("--device", default="cpu", help="torch device: cpu, cuda, mps. Default: %(default)s")
     sz.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"],
                     help="Default: %(default)s")
@@ -104,7 +107,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 OPTIONS = ["background_fraction", "cutoff_min", "cutoff_max", "slack", "strength", "shift", "colour", "style_size",
            "entities", "max_entities", "min_cells", "window", "overlap", "walk_steps", "temporal", "frame_size",
-           "max_frames"]
+           "max_frames", "workers"]
 
 
 def sheet_rows(source: np.ndarray, memberships: np.ndarray, results: list[np.ndarray], n: int = 4) -> list:

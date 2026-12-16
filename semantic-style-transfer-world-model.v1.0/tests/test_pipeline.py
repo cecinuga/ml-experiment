@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import operator
+
 import numpy as np
 import pytest
 import torch
@@ -9,7 +11,7 @@ from conftest import blobs_clip
 
 from stwm.config import StylizeCfg
 from stwm.generator import Generator
-from stwm.pipeline import SemanticSTWM, background_entity, cutoffs, thickness
+from stwm.pipeline import SemanticSTWM, background_entity, cutoffs, in_order, thickness, worker_count
 from stwm_utils.decoder import CausalDecoder
 from stwm_utils.encoders import LatentStats, build_encoder
 from stwm_utils.testing import texture
@@ -100,3 +102,29 @@ def test_an_image_and_several_references(model):
     assert r.frames.shape == (1, 64, 96, 3)
     with pytest.raises(ValueError, match="reference"):
         model.stylize(img, [])
+
+
+def test_worker_processes_give_the_same_labels(model):
+    clip = blobs_clip(12, 64, 96)                               # window 4, overlap 1: four windows to link
+    z = model.encode(clip)
+    one = model.labels(z, clip, model.with_options(workers=1))
+    two = model.labels(z, clip, model.with_options(workers=2))
+    assert one.max() >= 1 and np.array_equal(one, two)
+
+
+def test_in_order_keeps_the_order_and_hands_out_at_most_workers_jobs():
+    read = []
+
+    def jobs():
+        for i in range(7):
+            read.append(i)
+            yield i, 10
+
+    for r, out in enumerate(in_order(operator.mul, jobs(), 3)):
+        assert out == 10 * r and len(read) <= r + 3             # result r arrives before job r + 3 is even read
+    assert list(in_order(operator.mul, jobs(), 1)) == [10 * i for i in range(7)]
+
+
+def test_worker_count():
+    assert worker_count(1, 5) == 1 and worker_count(4, 2) == 2 and worker_count(3, 0) == 1
+    assert 1 <= worker_count(0, 64) <= 64 and worker_count(0, 1) == 1

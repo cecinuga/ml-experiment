@@ -193,13 +193,14 @@ settings, and v0.1's flicker score for video). Every default comes from the `[st
 | `--temporal W` | 0.8 | memberships averaged along the flow |
 | `--frame-size PX` | 0 | short side processed; 0 = the largest training scale |
 | `--max-frames N` | 240 | at most the first N frames |
+| `--workers N` | 1 | processes building the windows' entity trees at once; 0 = one per CPU core. The result is the same for any number; each worker holds one window's tree, about 0.8 GB at 480p (16 frames), and at 480p 2 workers make the entities about 1.8x faster, 4 about 2.2x |
 | `--device D` | `cpu` | torch device |
 | `--log-level L` | `INFO` | logging detail |
 
 The same as `[stylize]` keys in a config: `cutoff_fraction`, `background_fraction`, `cutoff_min`,
 `cutoff_max`, `slack`, `strength`, `shift`, `colour`, `style_size`, `entities`, `max_entities`,
 `min_cells`, `border` (1: the padding ring left out of the trees), `window`, `overlap`, `walk_steps`,
-`temporal`, `frame_size`, `max_frames`.
+`temporal`, `frame_size`, `max_frames`, `workers`.
 
 ## Tests
 

@@ -17,9 +17,15 @@ once per window or once per clip, never per frame, and what changes per frame (m
 
 from __future__ import annotations
 
+import multiprocessing as mp
+import os
 import time
+from collections import deque
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import Future, ProcessPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import TypeVar
 
 import numpy as np
 import torch
@@ -37,6 +43,7 @@ from .generator import Generator
 from .world import fixed_map, guide, lowpass, project, shift, world_code
 
 CHUNK = 8  # frames per encoder and generator batch
+R = TypeVar("R")  # what in_order's function returns
 
 
 @dataclass
@@ -66,6 +73,46 @@ def standardise(Z: torch.Tensor) -> np.ndarray:
     """Latents (t, C, h, w) -> cells (t h w, C), each channel standardised over the window (frame-major order)."""
     X = Z.permute(0, 2, 3, 1).reshape(-1, Z.shape[1]).double()
     return ((X - X.mean(0)) / (X.std(0) + 1e-6)).numpy()
+
+
+def window_labels(X: np.ndarray, shape: tuple[int, int, int], disp: list[np.ndarray], border: int, entities: int,
+                  min_cells: int, max_entities: int) -> np.ndarray:
+    """One window's hard labels (t, h + 2 border, w + 2 border), ids local to the window.
+
+    X: (t h w, C) float64 standardised cells of the window's inner grid, shape = (t, h, w); disp: the t - 1 cell
+    displacements (h, w, 2) from each frame to the next. Its Ward tree, cut by entities / min_cells /
+    max_entities (StylizeCfg), the border ring given its inner neighbours' labels. Module level and torch-free
+    so that a worker process can run it."""
+    t, h, w = shape
+    tree = build_tree(X, window_edges(t, h, w, disp or None))
+    return pad_border(cut(tree, entities, min_cells, k_max=max_entities).reshape(t, h, w), border)
+
+
+def worker_count(setting: int, jobs: int) -> int:
+    """Processes for `jobs` independent jobs: the setting (0 = one per CPU core), never more than the jobs."""
+    return max(1, min(setting if setting > 0 else os.cpu_count() or 1, jobs))
+
+
+def in_order(fn: Callable[..., R], jobs: Iterable[tuple], workers: int) -> Iterator[R]:
+    """fn(*job) for each job, yielded in the jobs' order. workers > 1: in that many worker processes, with at most
+    `workers` jobs handed out at a time, so only their arguments are held at once (jobs is read lazily).
+
+    The workers are not forked from this process: a child forked from a process whose PyTorch or OpenMP thread
+    pools have run can hang (a forked run of the entity trees did, at 176 px). They are forked from a fork
+    server, a clean process that imports the main module once and shares those pages with every worker; where
+    there is none (Windows), each worker starts afresh and imports everything itself."""
+    if workers <= 1:
+        yield from (fn(*job) for job in jobs)
+        return
+    method = "forkserver" if "forkserver" in mp.get_all_start_methods() else "spawn"
+    with ProcessPoolExecutor(workers, mp_context=mp.get_context(method)) as pool:
+        pending: deque[Future[R]] = deque()
+        for job in jobs:
+            pending.append(pool.submit(fn, *job))
+            if len(pending) == workers:
+                yield pending.popleft().result()
+        while pending:
+            yield pending.popleft().result()
 
 
 def thickness(labels: np.ndarray, k: int) -> np.ndarray:
@@ -109,7 +156,9 @@ class SemanticSTWM:
                  scales: list[int], device: str | torch.device = "cpu"):
         self.device = torch.device(device)
         self.E, self.stats = E.to(self.device).eval(), stats.to(self.device)
-        self.D, self.G = D.to(self.device).eval(), G.to(self.device).eval()
+        # G channels-last, as in training: its convolutions run about 1.3x faster in that layout (D switches
+        # its input itself, and the encoder's layout gains nothing measurable)
+        self.D, self.G = D.to(self.device).eval(), G.to(self.device, memory_format=torch.channels_last).eval()
         for m in (self.E, self.D, self.G):
             for p in m.parameters():
                 p.requires_grad_(False)
@@ -159,19 +208,19 @@ class SemanticSTWM:
 
     def labels(self, z: torch.Tensor, frames: np.ndarray, s: StylizeCfg) -> np.ndarray:
         """Hard entity labels (T, h, w), the same ids along the whole clip: a space-time Ward tree per window of
-        s.window frames (cells joined along the flow), cut, and linked to the previous window on shared frames."""
+        s.window frames (cells joined along the flow), cut, and linked to the previous window on shared frames.
+        The windows' trees are independent, so s.workers processes build them at once; the linking stays in
+        order, which makes the labels the same for any number of workers."""
         T, _, h, w = z.shape
         b = border_cells(h, w, s.border)
-        fwd = [block_flow(dis_flow(frames[t], frames[t + 1]), self.stride) for t in range(T - 1)]
+        inner = (slice(b, h - b), slice(b, w - b))
+        fwd = [block_flow(dis_flow(frames[t], frames[t + 1]), self.stride)[inner] for t in range(T - 1)]
+        wins = windows(T, s.window, s.overlap)
+        jobs = ((standardise(z[ws:we, :, inner[0], inner[1]]), (we - ws, h - 2 * b, w - 2 * b), fwd[ws:we - 1], b,
+                 s.entities, s.min_cells, s.max_entities) for ws, we in wins)
         labels = np.zeros((T, h, w), np.int64)
         prev, next_id = None, 0
-        wins = windows(T, s.window, s.overlap)
-        for wi, (ws, we) in enumerate(wins):
-            Z = z[ws:we, :, b:h - b, b:w - b]
-            disp = [d[b:h - b, b:w - b] for d in fwd[ws:we - 1]]
-            tree = build_tree(standardise(Z), window_edges(we - ws, h - 2 * b, w - 2 * b, disp or None))
-            local = pad_border(cut(tree, s.entities, s.min_cells, k_max=s.max_entities).reshape(we - ws, h - 2 * b,
-                                                                                               w - 2 * b), b)
+        for wi, ((ws, _), local) in enumerate(zip(wins, in_order(window_labels, jobs, worker_count(s.workers, len(wins))))):
             if prev is None:
                 gmap = np.arange(int(local.max()) + 1)
                 next_id = len(gmap)
@@ -211,7 +260,9 @@ class SemanticSTWM:
         sig = sigmas[None].expand(n, -1)
         kept = lowpass(zt, masks, sig)
         fixed = fixed_map(masks, s.slack)
-        g = self.G(kept, guide(masks, sig, fixed), w_dst.expand(n, -1))
+        cl = torch.channels_last
+        g = self.G(kept.contiguous(memory_format=cl), guide(masks, sig, fixed).contiguous(memory_format=cl),
+                   w_dst.expand(n, -1))
         out = project(kept, g, masks, sig, fixed)
         return zt + s.strength * (out - zt)
 

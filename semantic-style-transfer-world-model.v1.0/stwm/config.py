@@ -129,6 +129,8 @@ class StylizeCfg:
     style_size: int = 256            # short side of the reference image(s): the world code needs statistics only
     colour: float = 0.0              # MKL colour finish toward the reference (0 = off, 1 = full)
     max_frames: int = 240
+    workers: int = 1                 # processes building the windows' entity trees at once (the same labels for
+                                     # any number); 0 = one per CPU core. Each holds one window's tree, ~0.8 GB at 480p
 
 
 @dataclass
