@@ -1,11 +1,14 @@
 """Download DAVIS 2017 clips into datasets/davis/train/videos as MJPG .avi. Standalone: needs only numpy and OpenCV.
+DAVIS 2017 comes as three zips, the splits: trainval (90 clips, the default), test-dev and test-challenge
+(30 each); --split picks which ones the clips come from.
 By default it writes into the repository's datasets/ folder, wherever it runs; folders given on the
 command line are relative to where it runs (the examples below run from an STWM version's folder).
 
   python ../utils/scripts/get_davis.py                                  # 12 calm clips -> datasets/davis/train/videos
   python ../utils/scripts/get_davis.py --count 30                       # 30 clips: the 12 calm ones, then A to Z
   python ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos   # a test set
-  python ../utils/scripts/get_davis.py --list                           # names of all 90 clips
+  python ../utils/scripts/get_davis.py --list                           # names of the 90 trainval clips
+  python ../utils/scripts/get_davis.py --split all --count 150          # all of DAVIS 2017, from the three zips
 
 DAVIS (Pont-Tuset et al., davischallenge.org) is for research use; see its site for terms.
 """
@@ -25,7 +28,9 @@ import numpy as np
 # does not depend on the folder the script is run from.
 DATASETS = Path(__file__).resolve().parents[2] / "datasets"
 
-URL = "https://data.vision.ee.ethz.ch/csergi/share/davis/DAVIS-2017-trainval-480p.zip"
+# The DAVIS 2017 480p zips, by split. The test splits come without full annotations, which STWM does not use.
+SPLITS = {s: f"https://data.vision.ee.ethz.ch/csergi/share/davis/DAVIS-2017-{s}-480p.zip"
+          for s in ("trainval", "test-dev", "test-challenge")}
 FPS = 24  # DAVIS frames are 24 fps
 # Calm camera, natural scenes, little motion blur: good clips for a flicker test.
 DEFAULT = ["bear", "blackswan", "boat", "camel", "car-shadow", "cows",
@@ -137,6 +142,22 @@ def frames_by_sequence(zf: zipfile.ZipFile) -> dict[str, list[zipfile.ZipInfo]]:
     return seqs
 
 
+def open_sources(urls: list[str], cache: Path) -> tuple[dict[str, list[zipfile.ZipInfo]],
+                                                         dict[str, tuple[zipfile.ZipFile, RemoteZip | None]]]:
+    """Open every zip and merge their sequences. Returns the frames of each sequence and, for each sequence,
+    the zip it is in with that zip's remote reader (None when the zip is local). Exits if two zips hold a
+    sequence of the same name, since both would be written to the same file."""
+    seqs: dict[str, list[zipfile.ZipInfo]] = {}
+    source: dict[str, tuple[zipfile.ZipFile, RemoteZip | None]] = {}
+    for url in urls:
+        zf, remote = open_zip(url, cache)
+        for name, infos in frames_by_sequence(zf).items():
+            if name in seqs:
+                sys.exit(f"sequence {name} is in more than one of the zips: {', '.join(urls)}")
+            seqs[name], source[name] = infos, (zf, remote)
+    return seqs, source
+
+
 def write_clip(zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], path: Path, fps: float, quality: int) -> int:
     """Write the frames to an MJPG .avi at this JPEG quality; returns the number of frames.
 
@@ -182,13 +203,17 @@ def main() -> None:
                      help="where the clips go (default: %(default)s)")
     out.add_argument("--quality", type=int, default=95, metavar="Q",
                      help="JPEG quality of each stored frame (default: %(default)s)")
-    out.add_argument("--url", default=URL, help="the DAVIS 2017 480p zip (default: the official one)")
+    out.add_argument("--split", nargs="+", default=["trainval"], choices=[*SPLITS, "all"], metavar="NAME",
+                     help=f"the DAVIS 2017 splits to take clips from: {', '.join(SPLITS)} or all "
+                          "(default: %(default)s)")
+    out.add_argument("--url", nargs="+", default=None, metavar="URL",
+                     help="DAVIS 480p zips to read instead of the official ones that --split names")
     out.add_argument("--cache", default=DATASETS / "davis" / "zip", metavar="DIR",
                      help="where the whole zip goes if the server does not do range requests (default: %(default)s)")
     args = p.parse_args()
 
-    zf, remote = open_zip(args.url, Path(args.cache))
-    seqs = frames_by_sequence(zf)
+    urls = args.url or [SPLITS[s] for s in (SPLITS if "all" in args.split else dict.fromkeys(args.split))]
+    seqs, source = open_sources(urls, Path(args.cache))
     if args.list:
         print(" ".join(sorted(seqs)))
         return
@@ -200,7 +225,8 @@ def main() -> None:
         have = {s for s in seqs if (out / f"davis-{s}.avi").exists()}
         names = pick_by_count([s for s in seqs if s not in excluded], have, args.count)
         if args.count > len(seqs) - len(excluded):
-            print(f"this zip has {len(seqs) - len(excluded)} clips left after --exclude: fetching all of them, "
+            print(f"{'this zip has' if len(urls) == 1 else 'these zips have'} {len(seqs) - len(excluded)} clips "
+                  f"left after --exclude: fetching all of them, "
                   f"not {args.count}")
         print(f"{len(have)} DAVIS clips already in {out}, {len(names)} to fetch"
               + (f" ({len(excluded)} excluded: already in {', '.join(args.exclude)})" if excluded else ""))
@@ -208,7 +234,8 @@ def main() -> None:
         names = args.sequences or DEFAULT
         unknown = [s for s in names if s not in seqs]
         if unknown:
-            sys.exit(f"not in this zip: {', '.join(unknown)}. Run with --list to see the names.")
+            sys.exit(f"not in {'this zip' if len(urls) == 1 else 'these zips'}: {', '.join(unknown)}. "
+                     "Run with --list to see the names, or pick other zips with --split.")
         clash = [s for s in names if s in excluded]
         if clash:
             sys.exit(f"already in {', '.join(args.exclude)} (--exclude): {', '.join(clash)}")
@@ -220,11 +247,16 @@ def main() -> None:
             print(f"{path} exists, skipped")
             continue
         infos = seqs[name]
+        zf, remote = source[name]
         if remote is not None:  # one request for the whole clip instead of one per frame
             start = min(i.header_offset for i in infos)
             end = max(i.header_offset + i.compress_size for i in infos) + 1024
             remote.prefetch(start, end)
         n = write_clip(zf, infos, path, FPS, args.quality)
+        if remote is not None:
+            # The zip's table of contents was parsed when it was opened, so the fetched bytes are not needed
+            # again: dropping them keeps memory at one clip instead of every clip downloaded so far.
+            remote.blocks.clear()
         print(f"{path}: {n} frames")
 
 
