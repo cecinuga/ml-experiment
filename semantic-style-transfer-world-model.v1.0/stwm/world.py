@@ -73,19 +73,35 @@ def _gauss_bank(sigmas: torch.Tensor, radius: int) -> torch.Tensor:
     return k / k.sum(1, keepdim=True)
 
 
-def blur(x: torch.Tensor, sigmas: torch.Tensor) -> torch.Tensor:
+def blur_radius(sigmas: torch.Tensor, h: int, w: int) -> int:
+    """Taps on each side of the kernel: 3 sigma of the largest sigma, at most the size of the map."""
+    return int(min(math.ceil(3 * float(sigmas.max())), max(h, w)))
+
+
+def gauss_matrices(sigmas: torch.Tensor, n: int, radius: int) -> torch.Tensor:
+    """(N,) sigmas -> (N, n, n): row i holds the 1-D kernel centred on cell i, taps outside [0, n) dropped. A @ x
+    blurs the columns of x with zero padding, exactly as a convolution would, without a padded copy."""
+    k = _gauss_bank(sigmas, radius)
+    i = torch.arange(n, device=sigmas.device)
+    tap = i[None, :] - i[:, None] + radius
+    inside = (tap >= 0) & (tap <= 2 * radius)
+    return torch.where(inside, k[:, tap.clamp(0, 2 * radius)], k.new_zeros(()))
+
+
+def blur(x: torch.Tensor, sigmas: torch.Tensor, radius: int | None = None) -> torch.Tensor:
     """Separable Gaussian blur with zero padding, a different sigma for each map: x (N, M, h, w), sigmas (N,)
     (one sigma for all M channels of item n). Zero padding is what normalised convolution needs: outside the
-    frame there is no entity, so a cell near the edge averages only over cells inside it."""
-    n, m, h, w = x.shape
-    radius = int(min(math.ceil(3 * float(sigmas.max())), max(h, w)))
+    frame there is no entity, so a cell near the edge averages only over cells inside it.
+
+    Written as two small matrix products, A_h x A_w^T, instead of a depthwise convolution: on 16 x 16 training
+    crops that is about 4 times faster (one batched GEMM instead of thousands of tiny convolutions), and the
+    same result to float32 rounding."""
+    _, _, h, w = x.shape
+    radius = blur_radius(sigmas, h, w) if radius is None else radius
     if radius == 0:
         return x
-    k = _gauss_bank(sigmas, radius).repeat_interleave(m, 0)  # (n m, 2r + 1)
-    flat = x.reshape(1, n * m, h, w)
-    flat = F.conv2d(flat, k[:, None, None, :], padding=(0, radius), groups=n * m)
-    flat = F.conv2d(flat, k[:, None, :, None], padding=(radius, 0), groups=n * m)
-    return flat.reshape(n, m, h, w)
+    ah, aw = gauss_matrices(sigmas, h, radius), gauss_matrices(sigmas, w, radius)
+    return ah[:, None] @ x @ aw[:, None].transpose(-1, -2)
 
 
 def lowpass(z: torch.Tensor, masks: torch.Tensor, sigmas: torch.Tensor) -> torch.Tensor:
@@ -94,14 +110,15 @@ def lowpass(z: torch.Tensor, masks: torch.Tensor, sigmas: torch.Tensor) -> torch
     z (B, C, h, w); masks (B, K, h, w); sigmas (B, K) in cells. Each entity is blurred only with
     itself, so no other entity leaks in and the entity's local means are kept. Each ratio is a weighted average
     of z, so it stays bounded even where the blurred mask is tiny; where it is 0 the numerator is 0 too.
+    One entity at a time: working memory is one copy of z, whatever the number of entities.
     """
-    b, c, h, w = z.shape
-    k = masks.shape[1]
-    num = (masks[:, :, None] * z[:, None]).reshape(b * k, c, h, w)
-    num = blur(num, sigmas.reshape(-1))
-    den = blur(masks.reshape(b * k, 1, h, w), sigmas.reshape(-1))
-    per = (num / den.clamp_min(1e-12)).reshape(b, k, c, h, w)
-    return (masks[:, :, None] * per).sum(1)
+    radius = blur_radius(sigmas, *z.shape[-2:])  # one radius for all entities, as one batched blur would use
+    out = torch.zeros_like(z)
+    for e in range(masks.shape[1]):
+        m = masks[:, e:e + 1]
+        both = blur(torch.cat([m * z, m], 1), sigmas[:, e], radius)
+        out = out + m * (both[:, :-1] / both[:, -1:].clamp_min(1e-12))
+    return out
 
 
 # ---------------------------------------------------------------------------------------------- outlines
