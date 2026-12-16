@@ -11,10 +11,9 @@ device = "cpu"
 
 [data]
 # Videos for content (and for the decoder stage); the art comes from [latents] art_dirs and these paintings.
-video_dirs = ["../datasets/davis/train/videos"]
-painting_dirs = ["../datasets/davis/train/paintings"]
-test_video_dirs = ["../datasets/davis/test/videos"]
-test_painting_dirs = ["../datasets/davis/test/paintings"]
+video_dirs = ["../datasets/train/video"]
+test_video_dirs = ["../datasets/test/video"]
+
 val_videos = 2             # whole videos held out for the dashboard's numbers and pictures
 crop = 128                 # training crop in px: 16 x 16 latent cells
 frame_size = 256           # decoder stage only (cached frames)
@@ -36,7 +35,7 @@ noise_max = 0.3
 
 [latents]
 scales = [128, 176]        # every image and kept frame encoded at these short sides (px); each >= data.crop
-art_dirs = ["../datasets/art"]   # get_paintings.py --categories all: one folder per art category
+art_dirs = ["datasets/train/styles"]   # get_paintings.py --categories all: one folder per art category
 frame_step = 2
 max_frames = 300
 flows = true

@@ -91,6 +91,7 @@ uv run ../utils/scripts/get_paintings.py --count 600    # public-domain painting
 uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos            # test set
 uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 uv run ../utils/scripts/get_davis.py --list             # the names of all clips
+uv run ../utils/scripts/get_davis.py --split all --count 150   # all 150 clips of DAVIS 2017, from its three zips
 ```
 
 | `get_davis.py` | Default | What it does |
@@ -101,10 +102,11 @@ uv run ../utils/scripts/get_davis.py --list             # the names of all clips
 | `--list` | | print the names of all clips and exit |
 | `--out DIR` | `../datasets/davis/train/videos` | where the clips go |
 | `--quality Q` | 95 | JPEG quality of each stored frame |
-| `--url URL` | the official 480p zip | where DAVIS comes from |
+| `--split NAME ...` | `trainval` | the DAVIS 2017 zips to take clips from: `trainval` (90 clips), `test-dev` (30), `test-challenge` (30), or `all` |
+| `--url URL ...` | | zips to read instead of the official ones `--split` names |
 | `--cache DIR` | `../datasets/davis/zip` | where the whole zip goes if the server does not do range requests |
 
-DAVIS ships one zip of several hundred MB. The script reads it in place with HTTP range requests
+DAVIS 2017 ships three zips of 300 to 800 MB, one per split. The script reads it in place with HTTP range requests
 and fetches only the clips asked for, a few MB each; without range support it downloads the zip
 once into `--cache`. Clips are stored as MJPG `.avi`, one JPEG per frame: an mp4 codec's artefacts
 change from frame to frame, a flicker of their own that the evaluation would count. DAVIS is for
