@@ -1,0 +1,5 @@
+- capire riferimenti ad articoli
+- capire come viene fatto ora il semantic style transfer
+- capire modelli usati
+- capire architettura
+- capire matematica
