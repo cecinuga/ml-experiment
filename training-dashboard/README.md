@@ -62,8 +62,16 @@ Watch:
 
 ```bash
 uv run trainboard serve --logdir runs            # repeat --logdir to watch several folders
+uv run trainboard serve --root ..                # every runs/ folder under .., new ones included
 uv run trainboard demo --logdir runs             # a simulated run, to try the UI
 ```
+
+`--root` (repeatable) finds every folder named `runs` under the folder you give, up to three
+levels down, skipping hidden folders, `node_modules`, `datasets`, `checkpoints` and `cache`. It
+looks again at each rescan (about 2 ms on this repository), so a project that starts logging shows
+up without restarting the server. From any version folder, `--root ..` shows the runs of the whole
+repository. When runs come from more than one folder, the sidebar groups them by that folder (the
+versions of one project share an experiment name) instead of by experiment.
 
 ## Build the UI (once)
 
@@ -100,7 +108,7 @@ improves the CPU and memory charts outside Linux.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/runs` | every run, summarised, newest first |
+| `GET /api/runs` | every run, summarised, newest first; `source` is the folder holding its log dir |
 | `GET /api/runs/<id>` | that run's `run.json` |
 | `GET /api/runs/<id>/<scalars\|events\|media>?offset=N` | complete JSON lines after byte N, and the next offset |
 | `GET /runs/<id>/media/<file>` | a logged image |

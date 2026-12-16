@@ -29,6 +29,7 @@ uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/vide
 uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 
 uv run trainboard serve --logdir runs        # the dashboard, in a second terminal -> http://localhost:6006
+                                             # (--root .. instead: every version's runs)
 uv run scripts/train.py decoder              # the only training STWM needs (8 to 11 h on a 4-core CPU)
 
 uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
@@ -62,7 +63,8 @@ Two optional settings, read from `.env` (a variable already set in the shell win
 | `HF_HUB_CACHE` | Where downloaded weights are kept (default `~/.cache/huggingface/hub`). |
 
 **Dashboard.** Build the UI once (see [`../training-dashboard/README.md`](../../training-dashboard/README.md)),
-then run `uv run trainboard serve --logdir runs` **from this folder** and open http://localhost:6006.
+then run `uv run trainboard serve --logdir runs` **from this folder** and open http://localhost:6006. To watch every version at once, use `uv run trainboard serve --root ..` instead: it shows the runs of
+the whole repository, grouped by version, and picks up a new version's `runs/` without a restart.
 `uv run` uses the nearest `pyproject.toml` up the tree, and this folder's is the one that installs
 the dashboard with PyTorch.
 

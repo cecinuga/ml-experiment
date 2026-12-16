@@ -51,7 +51,8 @@ they are needed. Two optional settings, read from `.env`:
 | `HF_HUB_CACHE` | where downloaded weights are kept (default `~/.cache/huggingface/hub`) |
 
 **Dashboard.** Build the UI once (see the dashboard's README), then run
-`uv run trainboard serve --logdir runs` from this folder and open http://localhost:6006.
+`uv run trainboard serve --logdir runs` from this folder and open http://localhost:6006. To watch every version at once, use `uv run trainboard serve --root ..` instead: it shows the runs of
+the whole repository, grouped by version, and picks up a new version's `runs/` without a restart.
 
 ## Data
 
