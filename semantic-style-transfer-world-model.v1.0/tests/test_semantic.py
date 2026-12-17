@@ -103,6 +103,8 @@ def test_validation_numbers_at_init():
     val = SimpleNamespace(z=z, z_code=z.roll(1, -1), t=t, t_code=t.roll(1, -2), masks=masks, sigmas=sig, fixed=fixed)
     ev, pics = evaluate(Generator(8, 16, [16], [2]), val)
     assert ev["val/rec_ratio"] == 1.0 and ev["val/world_effect"] == 0.0 and ev["val/drift"] == 0.0
+    # the low-pass is not a projection, so the content's own detail moves the kept bands: a positive floor
+    assert ev["val/drift_identity"] > 0
     assert len(pics["outs"]) == 2
 
 

@@ -160,7 +160,12 @@ def define_metrics(run, cfg) -> None:
       "what G adds is the gap between the two lines.", group="Validation",
       chart="Distance to the target world closed")
     m("val/drift", "Drift of the kept bands", f"How much G moved the coarse bands it should keep, relative to "
-      f"their size. Gate: below {sc.gate_drift:g}.", goal="min", group="Validation", target=sc.gate_drift)
+      f"their size. Gate: below {sc.gate_drift:g}.", goal="min", group="Validation", target=sc.gate_drift,
+      chart="Drift of the kept bands")
+    m("val/drift_identity", "Drift with the content's own detail", "The same for an output that puts back all of "
+      "the content's own detail (the perfect rebuild): the low-pass is not a projection (L - L^2 is not 0), so "
+      "detail of natural size moves the kept bands this much. G writing detail as loud as real detail sits near "
+      "this line.", group="Validation", chart="Drift of the kept bands")
     m("val/code", "Code recovery error, held out", "", goal="min", group="Validation")
     m("optim/grad_norm_g", "Generator gradient norm", f"Before clipping at {sc.grad_clip:g}.", group="Optimisation",
       scale="log")
@@ -214,7 +219,7 @@ def evaluate(G: Generator, val: ValSet) -> tuple[dict[str, float], dict]:
     w_src, w_own = world_code(val.z), world_code(val.z_code)
     zt, s, out = step.run(val.z, w_src, w_own, val.masks, val.sigmas, val.fixed)
     ev = {"val/rec_ratio": float((out - zt).abs().mean() / (s - zt).abs().mean().clamp_min(1e-8))}
-    details, drift, code, outs = [], [], [], []
+    details, drift, drift_id, code, outs = [], [], [], [], []
     d_in, d_out, d_shift = [], [], []  # sliced W2 to the target world: input, output, shift only
     for k in range(val.t.shape[0]):
         w2 = world_code(val.t_code[k:k + 1]).expand(val.z.shape[0], -1)
@@ -229,6 +234,8 @@ def evaluate(G: Generator, val: ValSet) -> tuple[dict[str, float], dict]:
         lo = lowpass(out2, val.masks, val.sigmas)
         ref = (ls - ls.mean((2, 3), keepdim=True)).norm()
         drift.append(float((lo - ls).norm() / ref.clamp_min(1e-8)))
+        # the same for the output zt2, all of the content's own detail put back: the drift natural detail brings
+        drift_id.append(float((lowpass(zt2, val.masks, val.sigmas) - ls).norm() / ref.clamp_min(1e-8)))
         c = val.z.shape[1]
         code.append(float((world_code(out2)[:, c:] - w2[:, c:]).abs().mean()))
     # relative to the detail the low-pass removed (a fixed yardstick): a G that writes almost nothing has almost
@@ -241,6 +248,7 @@ def evaluate(G: Generator, val: ValSet) -> tuple[dict[str, float], dict]:
     ev["val/moved"] = 1 - float(np.sum(d_out) / max(np.sum(d_in), 1e-8))
     ev["val/moved_shift"] = 1 - float(np.sum(d_shift) / max(np.sum(d_in), 1e-8))
     ev["val/drift"], ev["val/code"] = float(np.mean(drift)), float(np.mean(code))
+    ev["val/drift_identity"] = float(np.mean(drift_id))
     G.train()
     return ev, {"out_rec": out, "outs": outs}
 
