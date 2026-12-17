@@ -3,16 +3,18 @@ end to end with a resume."""
 
 from __future__ import annotations
 
+import json
 import os
 
+import pytest
 import torch
 from conftest import ROOT, smoke_overrides
 
 from stwm.config import load_config
 from stwm.critics import PatchCritic, WorldCritic, random_patches
 from stwm.generator import Generator
-from stwm.semantic import Step
-from stwm.world import fixed_map, random_entities, world_code
+from stwm.semantic import Step, critic_view
+from stwm.world import fixed_map, lowpass, random_entities, world_code
 
 
 def batch(seed: int = 0, b: int = 2, c: int = 8, n: int = 8):
@@ -102,4 +104,54 @@ def test_validation_numbers_at_init():
     val = SimpleNamespace(z=z, z_code=z.roll(1, -1), t=t, t_code=t.roll(1, -2), masks=masks, sigmas=sig, fixed=fixed)
     ev, pics = evaluate(Generator(8, 16, [16], [2]), val)
     assert ev["val/rec_ratio"] == 1.0 and ev["val/world_effect"] == 0.0 and ev["val/drift"] == 0.0
+    # the low-pass is not a projection, so the content's own detail moves the kept bands: a positive floor
+    assert ev["val/drift_identity"] > 0
     assert len(pics["outs"]) == 2
+
+
+def test_critic_view_latent_is_the_latent_itself():
+    """The default view is the same tensor, so the default training path is unchanged."""
+    z, masks, sig, _ = batch()
+    assert critic_view(z, masks, sig, "latent") is z
+
+
+def test_critic_view_detail_hides_the_coarse_layout():
+    """L keeps every entity's local mean, so a latent that is constant inside each entity has no detail at all;
+    added fine noise is what the critics see."""
+    _, masks, sig, _ = batch(b=2, c=4)
+    hard = (masks == masks.amax(1, keepdim=True)).float()
+    flat = torch.einsum("bkhw,bkc->bchw", hard, torch.randn(2, masks.shape[1], 4))
+    assert critic_view(flat, hard, sig, "detail").abs().max() < 1e-5
+    noise = torch.randn_like(flat) * 0.1
+    seen = critic_view(flat + noise, hard, sig, "detail")
+    torch.testing.assert_close(seen, noise - lowpass(noise, hard, sig), rtol=1e-4, atol=1e-5)
+
+
+def test_aug_r_is_logged(smoke_ckpts):
+    """ADA's r used to be logged only when (step + 1) % aug_every == 0 and step % log_every == 0, which never
+    happens when both are even (only the last step slipped through): it must reach the dashboard at the first log
+    step after each update. The smoke run updates p every 2 steps and logs every 2 over 12 steps."""
+    tmp = smoke_ckpts[0]
+    counts = []
+    for f in (tmp / "runs").glob("*/scalars.jsonl"):
+        counts.append(sum("aug/r" in json.loads(line)["values"] for line in f.read_text().splitlines()))
+    assert max(counts) >= 5
+
+
+def test_critic_sees_detail_smoke(smoke_ckpts):
+    from stwm.semantic import train_semantic
+
+    tmp, dec, _ = smoke_ckpts
+    cwd = os.getcwd()
+    os.chdir(ROOT)
+    try:
+        out = train_semantic(load_config("configs/smoke.toml", smoke_overrides(tmp / "detail")
+                                         + ["critic.sees=detail", "semantic.steps=4"]), str(dec))
+    finally:
+        os.chdir(cwd)
+    assert torch.load(out, weights_only=False)["step"] == 4
+
+
+def test_critic_sees_is_checked():
+    with pytest.raises(ValueError, match="critic.sees"):
+        load_config(None, ["critic.sees=details"])

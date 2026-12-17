@@ -100,6 +100,17 @@ def draw_entities(masks: np.ndarray, scale: int) -> np.ndarray:
     return np.repeat(np.repeat(img, scale, 0), scale, 1).clip(0, 255).astype(np.uint8)
 
 
+def critic_view(z: torch.Tensor, masks: torch.Tensor, sigmas: torch.Tensor, sees: str) -> torch.Tensor:
+    """What the critics judge of a latent z (B, C, h, w), standardised: z itself ("latent"), or its detail
+    z - L z with the item's entities masks (B, K, h, w) and cutoffs sigmas (B, K) in cells ("detail").
+
+    Why "detail": the coarse bands of a generated latent are the content's, fixed by design, so a critic that sees
+    them can tell generated from real by the layout alone, which G cannot change; G's only answer is to write
+    detail loud enough to drown the layout. Real, generated and mismatched latents all go through the same view
+    with the same entities, so no side carries a trace of the pipeline the other lacks."""
+    return z if sees == "latent" else z - lowpass(z, masks, sigmas)
+
+
 class Step:
     """The forward passes one training item needs, shared by training and evaluation."""
 
@@ -160,7 +171,12 @@ def define_metrics(run, cfg) -> None:
       "what G adds is the gap between the two lines.", group="Validation",
       chart="Distance to the target world closed")
     m("val/drift", "Drift of the kept bands", f"How much G moved the coarse bands it should keep, relative to "
-      f"their size. Gate: below {sc.gate_drift:g}.", goal="min", group="Validation", target=sc.gate_drift)
+      f"their size. Gate: below {sc.gate_drift:g}.", goal="min", group="Validation", target=sc.gate_drift,
+      chart="Drift of the kept bands")
+    m("val/drift_identity", "Drift with the content's own detail", "The same for an output that puts back all of "
+      "the content's own detail (the perfect rebuild): the low-pass is not a projection (L - L^2 is not 0), so "
+      "detail of natural size moves the kept bands this much. G writing detail as loud as real detail sits near "
+      "this line.", group="Validation", chart="Drift of the kept bands")
     m("val/code", "Code recovery error, held out", "", goal="min", group="Validation")
     m("optim/grad_norm_g", "Generator gradient norm", f"Before clipping at {sc.grad_clip:g}.", group="Optimisation",
       scale="log")
@@ -214,7 +230,7 @@ def evaluate(G: Generator, val: ValSet) -> tuple[dict[str, float], dict]:
     w_src, w_own = world_code(val.z), world_code(val.z_code)
     zt, s, out = step.run(val.z, w_src, w_own, val.masks, val.sigmas, val.fixed)
     ev = {"val/rec_ratio": float((out - zt).abs().mean() / (s - zt).abs().mean().clamp_min(1e-8))}
-    details, drift, code, outs = [], [], [], []
+    details, drift, drift_id, code, outs = [], [], [], [], []
     d_in, d_out, d_shift = [], [], []  # sliced W2 to the target world: input, output, shift only
     for k in range(val.t.shape[0]):
         w2 = world_code(val.t_code[k:k + 1]).expand(val.z.shape[0], -1)
@@ -229,6 +245,8 @@ def evaluate(G: Generator, val: ValSet) -> tuple[dict[str, float], dict]:
         lo = lowpass(out2, val.masks, val.sigmas)
         ref = (ls - ls.mean((2, 3), keepdim=True)).norm()
         drift.append(float((lo - ls).norm() / ref.clamp_min(1e-8)))
+        # the same for the output zt2, all of the content's own detail put back: the drift natural detail brings
+        drift_id.append(float((lowpass(zt2, val.masks, val.sigmas) - ls).norm() / ref.clamp_min(1e-8)))
         c = val.z.shape[1]
         code.append(float((world_code(out2)[:, c:] - w2[:, c:]).abs().mean()))
     # relative to the detail the low-pass removed (a fixed yardstick): a G that writes almost nothing has almost
@@ -241,6 +259,7 @@ def evaluate(G: Generator, val: ValSet) -> tuple[dict[str, float], dict]:
     ev["val/moved"] = 1 - float(np.sum(d_out) / max(np.sum(d_in), 1e-8))
     ev["val/moved_shift"] = 1 - float(np.sum(d_shift) / max(np.sum(d_in), 1e-8))
     ev["val/drift"], ev["val/code"] = float(np.mean(drift)), float(np.mean(code))
+    ev["val/drift_identity"] = float(np.mean(drift_id))
     G.train()
     return ev, {"out_rec": out, "outs": outs}
 
@@ -367,6 +386,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
         step_fn = Step(G)
         run.start_stage("semantic", total_steps=sc.steps)
         t_last, items = time.time(), 0
+        r_t: float | None = None  # ADA's r from the last update of p, until it is logged
         for step in range(start, sc.steps):
             b = {k: v.to(device) for k, v in next(stream).items()}
             b = {k: v.contiguous(memory_format=CL) if v.dim() == 4 else v for k, v in b.items()}
@@ -396,7 +416,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             zts, outs = zt_all.split(sizes), out_all.split(sizes)
             zt, out_rec, zt2, out_sw = zts[0], outs[0], zts[1], outs[1]
             l_rec = (out_rec - zt).abs().mean()
-            fake = augment(out_sw, ada.p, sc.aug_shift, sc.aug_cutout, gen)
+            fake = augment(critic_view(out_sw, masks, sigmas, cc.sees), ada.p, sc.aug_shift, sc.aug_cutout, gen)
             l_world = F.softplus(-Cw(fake, w2)).mean()
             l_patch = F.softplus(-Pc(random_patches(fake, cc.patches, cc.patch, gen),
                                      augment(b["refs"].flatten(0, 1), ada.p, 0, 0, gen).view_as(b["refs"]))).mean()
@@ -422,9 +442,11 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             # one pass of P (the augmentations draw from the generator in the same order as one call each would)
             _requires_grad(Cw, True)
             _requires_grad(Pc, True)
-            real = augment(b["z2"], ada.p, sc.aug_shift, sc.aug_cutout, gen)
-            fake = augment(out_sw.detach(), ada.p, sc.aug_shift, sc.aug_cutout, gen)
-            mis = augment(z, ada.p, sc.aug_shift, sc.aug_cutout, gen)
+            real_view = critic_view(b["z2"], masks, sigmas, cc.sees)
+            real = augment(real_view, ada.p, sc.aug_shift, sc.aug_cutout, gen)
+            fake = augment(critic_view(out_sw.detach(), masks, sigmas, cc.sees), ada.p, sc.aug_shift, sc.aug_cutout,
+                           gen)
+            mis = augment(critic_view(z, masks, sigmas, cc.sees), ada.p, sc.aug_shift, sc.aug_cutout, gen)
             d_real, d_fake, d_mis = Cw(torch.cat([real, fake, mis]), w2.repeat(3, 1)).split(B)
             ada.observe(d_real)
             loss_c = F.softplus(-d_real).mean() + F.softplus(d_fake).mean()
@@ -437,7 +459,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             loss_c = loss_c + F.softplus(-p_real).mean() + F.softplus(p_fake).mean()
             r1 = z.new_zeros(())
             if sc.r1_gamma > 0 and step % sc.r1_every == 0:
-                x = b["z2"].detach().requires_grad_(True)
+                x = real_view.detach().requires_grad_(True)
                 gr, = torch.autograd.grad(Cw(x, w2).sum(), x, create_graph=True)
                 r1 = gr.square().sum((1, 2, 3)).mean()
                 loss_c = loss_c + 0.5 * sc.r1_gamma * sc.r1_every * r1
@@ -445,7 +467,8 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             loss_c.backward()
             gn_c = torch.nn.utils.clip_grad_norm_(list(Cw.parameters()) + list(Pc.parameters()), sc.grad_clip)
             opt_c.step()
-            r_t = ada.update() if (step + 1) % sc.aug_every == 0 else None
+            if (step + 1) % sc.aug_every == 0:
+                r_t = ada.update()
             items += B
 
             if step % sc.log_every == 0 or step == sc.steps - 1:
@@ -462,6 +485,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
                     vals["critic/r1"] = r1.item()
                 if r_t is not None and math.isfinite(r_t):
                     vals["aug/r"] = r_t
+                r_t = None
                 if now > t_last:
                     vals["speed/items_per_s"] = items / (now - t_last)
                 t_last, items = now, 0
