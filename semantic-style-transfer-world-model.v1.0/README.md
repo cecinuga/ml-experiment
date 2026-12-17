@@ -128,6 +128,8 @@ The critics are trained with the non-saturating loss and a lazy R1 penalty (ever
 augmented latents (shifts and cutouts only, with an adaptive probability, as ADA): colour jitter
 would change the world, and flips are not safe because the encoder's channels are not
 mirror-symmetric. G's weights are also averaged (0.999); the average is what inference uses.
+An option (`critic.sees = "detail"`) shows both critics only the band G writes, z - L z with the
+item's entities, for real and generated latents alike; see the first training run below for why.
 
 Because the encoder is frozen, every image and every kept video frame is encoded once, at two
 scales (128 and 176 pixels on the short side), and cached as float16 latents with their flows; the
@@ -137,7 +139,10 @@ training loop never runs the encoder. Crops are taken straight from the cache.
 mismatched latents, the augmentation probability, and four held-out gates, evaluated on the averaged
 G: rebuild ratio below 0.7 (G puts back real detail), world effect above 0.05 (G listens to the
 code; 0 at initialisation), the share of the distance to the target world closed (sliced Wasserstein
-on latent cells, beside the share the shift alone closes), and drift of the kept bands below 0.15.
+on latent cells, beside the share the shift alone closes), and drift of the kept bands below 0.15,
+beside the drift that the content's own detail would bring (0.38 on the held-out set: L - L² is not
+0, so even a perfect rebuild moves the kept bands; a gate below that line asks G to write quieter
+detail than real images have).
 A picture every 1,000 steps shows held-out crops, their random entities, the rebuild, and the content
 moved into three held-out worlds.
 
@@ -194,11 +199,47 @@ convolutional and works at any size. To train for larger video, raise the three 
 another level (for example widths 128 and 192 with 2 and 4 blocks), so its receptive field grows
 with the frame; the cutoffs already follow each object's size in cells.
 
+## The first training run
+
+The default configuration (80 DAVIS videos, 948 paintings in 2 categories, seed 0) ran 23,740 of
+its 50,000 steps on a 4-core laptop CPU (Intel i5-1035G1) before it was stopped. It failed:
+
+* **The critics won.** From step 250 on, the augmentation probability sat at its cap of 0.8, the
+  world critic's logit on generated latents fell from -3.7 (step 2,000) to -9.4 (step 22,000) and
+  G's gradient norm rose from 24 to 110, so the generator loss rose from 14 to 26 while the rebuild
+  and code terms fell. On held-out data the rebuild ratio was 1.24 (worse than writing nothing),
+  the drift 0.56, and the output sat farther from the target world than the shift alone (0.34 of
+  the distance closed against 0.37). In the pictures, content turned into texture.
+* **Our reading:** the coarse bands of a generated latent are the content's, fixed by design, and a
+  critic that sees them can tell generated from real by layout alone; G's only answer is to write
+  detail loud enough to drown the layout. Untested beyond the probes below.
+* **The training slowed from 12 to 5 crops per second** as subnormal floats built up. Flushing them
+  to zero (`run.flush_denormal`) restored 12.6 crops per second, resumed from the step-23,000
+  checkpoint, with every logged loss of 80 steps bit-identical; it is on in `configs/semantic.toml`.
+
+Probes from scratch, seed 0, against the same run's first steps (one seed each: indications, not
+findings):
+
+| | baseline | R1 γ = 10 | critics see detail only |
+|---|---|---|---|
+| augmentation probability, steps 400-499 | 0.80 (cap) | 0.80 (cap) | 0.67 |
+| critic logit on generated, steps 400-499 | -6.8 | -6.3 | -3.0 |
+| G's gradient norm, steps 400-499 | 66 | 78 | 22 |
+| critic logit on generated, steps 1,250-1,499 | -5.0 | not run | -2.3 |
+| G's gradient norm, steps 1,250-1,499 | 54 | not run | 16 |
+| held-out at step 1,500: rebuild ratio, drift, distance closed | 1.03, 0.18, -0.26 | not run | 1.02, 0.14, -0.22 |
+
+A stronger R1 penalty changed nothing (it smooths the world critic only). Showing the critics only
+the detail band kept them from running away (ADA's r came back to its 0.6 target by step 1,500),
+but the held-out rebuild ratio still rose above 1, and by step 1,500 the pictures were as blurry
+and striped as the baseline's. It is one seed over 1,500 steps; it stays off by default.
+
 ## What is not done yet
 
-* **Training on real data.** The stage runs end to end with the real encoder and decoder (40 steps
-  measured above), but G has not been trained. Whether it learns analogues, rather than texture,
-  is the open research question; the gates above are how it will be judged.
+* **A successful training run.** See the first run above: whether G learns analogues, rather than
+  texture, is still the open research question; the gates above are how it will be judged. Every
+  problem the first run left open, with its evidence and the experiment that would settle it, is in
+  [docs/open-problems.md](docs/open-problems.md).
 * **The art set.** The downloader is tested against a fake server only: the museum and Openverse
   APIs were not reachable from the test environment. Openverse allows anonymous clients about 200
   searches a day, so filling the modern categories may take more than one run.
@@ -244,7 +285,7 @@ default; any wider licence chosen with `--licenses` needs the attribution record
 
 ## How it was tested
 
-* **Unit tests with known answers** (50 tests, synthetic data, random weights, about 25 s): the world
+* **Unit tests with known answers** (55 tests, synthetic data, random weights, about 25 s): the world
   code is each channel's mean and log spread; the shift lands exactly on the target code; the
   low-pass keeps constants, does not leak across entities and removes detail finer than the cutoff;
   the projection returns the kept bands when G writes nothing, cannot change an entity's mean, and
@@ -268,6 +309,9 @@ default; any wider licence chosen with `--licenses` needs the attribution record
   fixed-seed training step within float32 rounding (2.4e-6 absolute), the same entity labels and memberships,
   and output frames equal except 0.002% of values that differ by one level (float32 rounding in the
   low-pass and in G's channels-last layout).
+* **The first run's fixes** (critics' view, ADA's r on the dashboard, flushing subnormals) were
+  checked against the code before them: with the defaults, all 98 logged values of the first 61
+  steps of the real configuration are bit-identical to the original run's.
 * **The shared code**: the tests of `utils/` (including the downloader against a fake server), v0.1
   and v0.2 pass; v0.2's output on a synthetic clip is byte-identical before and after its entity
   code moved to `utils/`.
