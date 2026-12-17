@@ -367,6 +367,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
         step_fn = Step(G)
         run.start_stage("semantic", total_steps=sc.steps)
         t_last, items = time.time(), 0
+        r_t: float | None = None  # ADA's r from the last update of p, until it is logged
         for step in range(start, sc.steps):
             b = {k: v.to(device) for k, v in next(stream).items()}
             b = {k: v.contiguous(memory_format=CL) if v.dim() == 4 else v for k, v in b.items()}
@@ -445,7 +446,8 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             loss_c.backward()
             gn_c = torch.nn.utils.clip_grad_norm_(list(Cw.parameters()) + list(Pc.parameters()), sc.grad_clip)
             opt_c.step()
-            r_t = ada.update() if (step + 1) % sc.aug_every == 0 else None
+            if (step + 1) % sc.aug_every == 0:
+                r_t = ada.update()
             items += B
 
             if step % sc.log_every == 0 or step == sc.steps - 1:
@@ -462,6 +464,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
                     vals["critic/r1"] = r1.item()
                 if r_t is not None and math.isfinite(r_t):
                     vals["aug/r"] = r_t
+                r_t = None
                 if now > t_last:
                     vals["speed/items_per_s"] = items / (now - t_last)
                 t_last, items = now, 0

@@ -3,6 +3,7 @@ end to end with a resume."""
 
 from __future__ import annotations
 
+import json
 import os
 
 import torch
@@ -103,3 +104,15 @@ def test_validation_numbers_at_init():
     ev, pics = evaluate(Generator(8, 16, [16], [2]), val)
     assert ev["val/rec_ratio"] == 1.0 and ev["val/world_effect"] == 0.0 and ev["val/drift"] == 0.0
     assert len(pics["outs"]) == 2
+
+
+
+def test_aug_r_is_logged(smoke_ckpts):
+    """ADA's r used to be logged only when (step + 1) % aug_every == 0 and step % log_every == 0, which never
+    happens when both are even (only the last step slipped through): it must reach the dashboard at the first log
+    step after each update. The smoke run updates p every 2 steps and logs every 2 over 12 steps."""
+    tmp = smoke_ckpts[0]
+    counts = []
+    for f in (tmp / "runs").glob("*/scalars.jsonl"):
+        counts.append(sum("aug/r" in json.loads(line)["values"] for line in f.read_text().splitlines()))
+    assert max(counts) >= 5
