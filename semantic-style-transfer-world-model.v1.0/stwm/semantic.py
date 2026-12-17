@@ -100,6 +100,17 @@ def draw_entities(masks: np.ndarray, scale: int) -> np.ndarray:
     return np.repeat(np.repeat(img, scale, 0), scale, 1).clip(0, 255).astype(np.uint8)
 
 
+def critic_view(z: torch.Tensor, masks: torch.Tensor, sigmas: torch.Tensor, sees: str) -> torch.Tensor:
+    """What the critics judge of a latent z (B, C, h, w), standardised: z itself ("latent"), or its detail
+    z - L z with the item's entities masks (B, K, h, w) and cutoffs sigmas (B, K) in cells ("detail").
+
+    Why "detail": the coarse bands of a generated latent are the content's, fixed by design, so a critic that sees
+    them can tell generated from real by the layout alone, which G cannot change; G's only answer is to write
+    detail loud enough to drown the layout. Real, generated and mismatched latents all go through the same view
+    with the same entities, so no side carries a trace of the pipeline the other lacks."""
+    return z if sees == "latent" else z - lowpass(z, masks, sigmas)
+
+
 class Step:
     """The forward passes one training item needs, shared by training and evaluation."""
 
@@ -405,7 +416,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             zts, outs = zt_all.split(sizes), out_all.split(sizes)
             zt, out_rec, zt2, out_sw = zts[0], outs[0], zts[1], outs[1]
             l_rec = (out_rec - zt).abs().mean()
-            fake = augment(out_sw, ada.p, sc.aug_shift, sc.aug_cutout, gen)
+            fake = augment(critic_view(out_sw, masks, sigmas, cc.sees), ada.p, sc.aug_shift, sc.aug_cutout, gen)
             l_world = F.softplus(-Cw(fake, w2)).mean()
             l_patch = F.softplus(-Pc(random_patches(fake, cc.patches, cc.patch, gen),
                                      augment(b["refs"].flatten(0, 1), ada.p, 0, 0, gen).view_as(b["refs"]))).mean()
@@ -431,9 +442,11 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             # one pass of P (the augmentations draw from the generator in the same order as one call each would)
             _requires_grad(Cw, True)
             _requires_grad(Pc, True)
-            real = augment(b["z2"], ada.p, sc.aug_shift, sc.aug_cutout, gen)
-            fake = augment(out_sw.detach(), ada.p, sc.aug_shift, sc.aug_cutout, gen)
-            mis = augment(z, ada.p, sc.aug_shift, sc.aug_cutout, gen)
+            real_view = critic_view(b["z2"], masks, sigmas, cc.sees)
+            real = augment(real_view, ada.p, sc.aug_shift, sc.aug_cutout, gen)
+            fake = augment(critic_view(out_sw.detach(), masks, sigmas, cc.sees), ada.p, sc.aug_shift, sc.aug_cutout,
+                           gen)
+            mis = augment(critic_view(z, masks, sigmas, cc.sees), ada.p, sc.aug_shift, sc.aug_cutout, gen)
             d_real, d_fake, d_mis = Cw(torch.cat([real, fake, mis]), w2.repeat(3, 1)).split(B)
             ada.observe(d_real)
             loss_c = F.softplus(-d_real).mean() + F.softplus(d_fake).mean()
@@ -446,7 +459,7 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
             loss_c = loss_c + F.softplus(-p_real).mean() + F.softplus(p_fake).mean()
             r1 = z.new_zeros(())
             if sc.r1_gamma > 0 and step % sc.r1_every == 0:
-                x = b["z2"].detach().requires_grad_(True)
+                x = real_view.detach().requires_grad_(True)
                 gr, = torch.autograd.grad(Cw(x, w2).sum(), x, create_graph=True)
                 r1 = gr.square().sum((1, 2, 3)).mean()
                 loss_c = loss_c + 0.5 * sc.r1_gamma * sc.r1_every * r1

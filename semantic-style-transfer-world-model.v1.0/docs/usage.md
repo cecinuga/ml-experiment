@@ -141,6 +141,7 @@ The config sections and their keys:
 | `critic.widths`, `critic.blocks`, `critic.expand` | `[128, 192]`, `[2, 2]`, 2 | the world critic |
 | `critic.patch`, `critic.patch_width`, `critic.patch_blocks`, `critic.patch_hidden` | 8, 128, 3, 256 | the patch critic (patch side in cells) |
 | `critic.patches`, `critic.refs` | 4, 4 | patches judged and reference patches per item |
+| `critic.sees` | `latent` | what both critics judge, real and generated alike: `latent` (the whole latent) or `detail` (the band G writes, z - L z with the item's entities; the coarse layout is hidden from them) |
 | `semantic.steps`, `semantic.batch` | 50000, 16 | training length and crops per step |
 | `semantic.lr_g`, `semantic.lr_c`, `semantic.beta1`, `semantic.beta2` | 2e-4, 2e-4, 0, 0.99 | Adam for G and the critics |
 | `semantic.grad_clip` | 10 | gradient norm clip |

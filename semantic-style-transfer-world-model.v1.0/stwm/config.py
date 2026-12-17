@@ -68,6 +68,9 @@ class CriticCfg:
     patch_hidden: int = 256
     patches: int = 4              # patches judged per item
     refs: int = 4                 # reference patches per item
+    # What both critics judge, real and generated alike: "latent" (the whole latent) or "detail" (z - L z, the
+    # band G writes, with the item's entities and cutoffs; the coarse layout G must keep is hidden from them)
+    sees: str = "latent"
 
 
 @dataclass
@@ -151,4 +154,6 @@ def load_config(path: str | Path | None = None, overrides: list[str] | None = No
         raise ValueError(f"latents.scales {small} are smaller than the training crop data.crop = {cfg.data.crop}")
     if cfg.data.crop % 8:
         raise ValueError("data.crop must be a multiple of 8 (the encoder's stride)")
+    if cfg.critic.sees not in ("latent", "detail"):
+        raise ValueError(f"critic.sees must be 'latent' or 'detail', not {cfg.critic.sees!r}")
     return cfg
