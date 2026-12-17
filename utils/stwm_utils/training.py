@@ -66,12 +66,15 @@ def keep_freed_memory() -> bool:
 
 
 def setup(cfg: Config) -> torch.device:
-    """Memory reuse, seeds (torch and numpy), CPU threads; returns the device (the CPU if CUDA is missing)."""
+    """Memory reuse, seeds (torch and numpy), CPU threads, subnormal flushing (process-wide, only when
+    run.flush_denormal is set); returns the device (the CPU if CUDA is missing)."""
     keep_freed_memory()
     torch.manual_seed(cfg.run.seed)
     np.random.seed(cfg.run.seed)
     if cfg.run.threads > 0:
         torch.set_num_threads(cfg.run.threads)
+    if cfg.run.flush_denormal and not torch.set_flush_denormal(True):
+        print("run.flush_denormal: this CPU cannot flush subnormal floats (needs SSE3); continuing without")
     dev = cfg.run.device
     if dev == "cuda" and not torch.cuda.is_available():
         print("CUDA not available, using the CPU")

@@ -122,6 +122,7 @@ The config sections and their keys:
 
 | Key | Default | What it does |
 |---|---|---|
+| `run.flush_denormal` | false (`true` in `configs/semantic.toml`) | treat subnormal floats as 0 on the CPU: same losses, 2.5 times faster late in a semantic run |
 | `data.crop` | 128 | training crop in pixels (a multiple of 8) |
 | `data.val_videos` | 2 | whole videos held out for the dashboard's numbers |
 | `latents.scales` | `[128, 176]` | short sides every image and frame is encoded at; each at least `data.crop` |

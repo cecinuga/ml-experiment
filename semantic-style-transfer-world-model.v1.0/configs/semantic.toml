@@ -8,6 +8,7 @@ ckpt_dir = "checkpoints"
 seed = 0
 threads = 0                # 0 = all CPU cores
 device = "cpu"
+flush_denormal = true      # subnormal floats as 0: 2.5 times faster late in training, same losses (README)
 
 [data]
 # Videos for content (and for the decoder stage); the art comes from [latents] art_dirs and these paintings.
