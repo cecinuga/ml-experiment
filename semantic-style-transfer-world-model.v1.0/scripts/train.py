@@ -1,4 +1,4 @@
-"""Train semantic STWM v1.0's modules, each stage live in the trainboard dashboard."""
+"""Train semantic STWM v1.0's modules, each stage live in MLflow."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="semantic stage: the decoder checkpoint that gives the encoder, the latent statistics "
                          "and D. Default: %(default)s")
     ck.add_argument("--resume", default=None, metavar="PATH",
-                    help="continue a stage from its last.pt (same dashboard run). Default: start fresh")
+                    help="continue a stage from its last.pt (same MLflow run). Default: start fresh")
     a = p.parse_args(argv)
     if a.stage == "semantic" and not a.resume and not Path(a.decoder).exists():
         p.error(f"no decoder checkpoint at {a.decoder}: train one with `train.py decoder` or pass --decoder PATH")

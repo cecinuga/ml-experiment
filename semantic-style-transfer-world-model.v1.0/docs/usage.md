@@ -12,7 +12,7 @@ the [README](../README.md) first. Run every command from this folder
 
 ```bash
 cd semantic-style-transfer-world-model.v1.0
-uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, the dashboard
+uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, MLflow
 cp .env.example .env                         # optional: a Hugging Face token (Setup, below)
 
 uv run scripts/train.py decoder --config configs/smoke.toml      # 10 s on procedural data: the plumbing works
@@ -26,19 +26,18 @@ uv run scripts/train.py semantic                                 # G, about 12 h
 uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style forest.jpg
 ```
 
-The smoke config uses random encoder weights: it proves that both stages, the dashboard and the
+The smoke config uses random encoder weights: it proves that both stages, the MLflow record and the
 checkpoints work, and learns nothing. Every script prints its options with `--help`; the sections
 below are the same options, with notes.
 
 ## Setup
 
 ```bash
-uv sync --extra dev        # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, the dashboard, pytest
+uv sync --extra dev        # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, MLflow, pytest
 cp .env.example .env       # optional, see below
 ```
 
-The shared code in [`../utils`](../../utils) (`stwm_utils`) and the dashboard in
-[`../training-dashboard`](../../training-dashboard) are installed as editable packages. With an
+The shared code in [`../utils`](../../utils) (`stwm_utils`) is installed as an editable package. With an
 NVIDIA GPU, delete the two `pytorch-cpu` lines under `[tool.uv.sources]` in `pyproject.toml` first,
 then pass `--device cuda` to `stylize.py` and `--set run.device=cuda` to `train.py`.
 
@@ -50,9 +49,10 @@ they are needed. Two optional settings, read from `.env`:
 | `HF_TOKEN` | Hugging Face access token, used only when the weights are not cached yet |
 | `HF_HUB_CACHE` | where downloaded weights are kept (default `~/.cache/huggingface/hub`) |
 
-**Dashboard.** Build the UI once (see the dashboard's README), then run
-`uv run trainboard serve --logdir runs` from this folder and open http://localhost:6006. To watch every version at once, use `uv run trainboard serve --root ..` instead: it shows the runs of
-the whole repository, grouped by version, and picks up a new version's `runs/` without a restart.
+**Watching runs.** Every training and evaluation run is recorded in MLflow. From this folder,
+`uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db`
+serves them at http://localhost:5000 (choose **Model training** at the top left), live while they train.
+All folders share that one store; `run.tracking_uri` or `MLFLOW_TRACKING_URI` sends runs elsewhere.
 
 ## Data
 
@@ -110,7 +110,7 @@ uv run scripts/train.py semantic --resume checkpoints/semantic/RUN/last.pt
 | `--config PATH` | `configs/semantic.toml` | the config; every key and its default is in `stwm/config.py` and `../utils/stwm_utils/config.py` |
 | `--set KEY=VALUE` | | override one config value (repeatable) |
 | `--decoder PATH` | `checkpoints/decoder.pt` | `semantic`: the decoder checkpoint that gives the encoder, the latent statistics and D |
-| `--resume PATH` | | continue a stage from its `last.pt`, in the same dashboard run |
+| `--resume PATH` | | continue a stage from its `last.pt`, in the same MLflow run |
 
 The semantic stage first encodes every image and kept video frame once (cached under
 `cache/latents/<fingerprint>/`, reused by later runs with the same encoder and statistics), then
@@ -124,7 +124,7 @@ The config sections and their keys:
 |---|---|---|
 | `run.flush_denormal` | false (`true` in `configs/semantic.toml`) | treat subnormal floats as 0 on the CPU: same losses, 2.5 times faster late in a semantic run |
 | `data.crop` | 128 | training crop in pixels (a multiple of 8) |
-| `data.val_videos` | 2 | whole videos held out for the dashboard's numbers |
+| `data.val_videos` | 2 | whole videos held out for the MLflow numbers |
 | `latents.scales` | `[128, 176]` | short sides every image and frame is encoded at; each at least `data.crop` |
 | `latents.art_dirs` | `["../datasets/art"]` | art folders, one subfolder per category |
 | `latents.frame_step` | 2 | keep every n-th video frame |
@@ -154,7 +154,7 @@ The config sections and their keys:
 | `semantic.content_video_ratio`, `semantic.target_art_ratio` | 0.5, 0.8 | where content and worlds come from |
 | `semantic.log_every`, `eval_every`, `sample_every`, `ckpt_every` | 10, 500, 1000, 1000 | steps |
 | `semantic.val_items` | 8 | held-out crops for numbers and pictures (3 held-out worlds) |
-| `semantic.gate_rec`, `gate_world_effect`, `gate_moved`, `gate_drift` | 0.7, 0.05, 0.2, 0.15 | the dashboard's pass gates |
+| `semantic.gate_rec`, `gate_world_effect`, `gate_moved`, `gate_drift` | 0.7, 0.05, 0.2, 0.15 | the pass gates |
 
 ## Stylising: `stylize.py`
 
@@ -235,7 +235,7 @@ same cache.
 | `stwm/critics.py` | the world critic and the patch critic |
 | `stwm/augment.py` | adaptive augmentation for the critics |
 | `stwm/latents.py` | the latent cache and the crop sampler |
-| `stwm/semantic.py` | the training stage, its dashboard metrics and gates |
+| `stwm/semantic.py` | the training stage, its MLflow metrics and gates |
 | `stwm/pipeline.py` | inference |
 | `stwm/config.py` | the config sections |
 | `configs/` | `semantic.toml` (the defaults), `smoke.toml` (the plumbing check) |

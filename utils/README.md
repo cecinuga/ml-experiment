@@ -7,8 +7,7 @@ one idea, usually how the style is moved in latent space, and keeps everything e
 else lives here, once, as the Python package `stwm_utils`: a fix or a speed-up made here reaches
 every version at the same time, and a decoder trained with one version works in the next.
 
-Each version installs this folder as a local, editable dependency, next to the training dashboard
-(`../training-dashboard`), so nothing has to be copied or published.
+Each version installs this folder as a local, editable dependency, so nothing has to be copied or published.
 
 ## What is inside
 
@@ -18,7 +17,7 @@ Each version installs this folder as a local, editable dependency, next to the t
 | Transfer | `transfer`, `colour` | closed-form optimal transport between Gaussians (with the noise-gain cap), streaming mean and covariance, the MKL colour finish in Lab |
 | Data | `data`, `flow`, `hub` | reading, caching and sampling clips and paintings; DIS optical flow, warps and visibility; weights from the Hugging Face cache |
 | Entities | `tree`, `memberships` | Ward merge trees over the latent grid and their cuts, entities linked across windows of frames, soft memberships (random walk, carried along the flow, guided filter) |
-| Training | `config`, `training` | the shared config sections and loader; the decoder, dynamics and JEPA training stages with their dashboard pages |
+| Training | `config`, `training` | the shared config sections and loader; the decoder, dynamics and JEPA training stages; `tracking` records every run in MLflow |
 | Scoring | `metrics`, `judges`, `baselines`, `evaluation`, `bench` | PSNR, SSIM, flicker, edges and colour scores; the benchmark's judges and baseline methods; the gate check and the Sintel benchmark harness that every version's scripts call |
 | Scripts | `scripting`, `testing` | logging, the style-strength options and contact sheets for the command-line scripts; synthetic inputs with known answers for the tests |
 

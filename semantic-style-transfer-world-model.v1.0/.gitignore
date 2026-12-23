@@ -1,4 +1,4 @@
-# Data, caches, checkpoints, dashboard runs and outputs: large and regenerable.
+# Data, caches, checkpoints, MLflow runs and outputs: large and regenerable.
 data/
 cache/
 checkpoints/

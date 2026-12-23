@@ -11,7 +11,8 @@ dependencies = [
     "timm>=1.0",                  # the frozen ConvNeXt-V2 FCMAE encoder (weights from the Hugging Face hub)
     "numpy>=1.26",
     "opencv-python-headless>=4.9",
-    "trainboard",                 # the training dashboard, ../training-dashboard
+    "mlflow>=3.19",               # where training runs are recorded and watched (tracking.py)
+    "psutil>=6.0",                # lets MLflow record CPU and RAM while a run is going
     "python-dotenv>=1.0",         # HF_TOKEN and HF_HUB_CACHE from a version's .env (stwm_utils/hub.py)
     "scikit-learn>=1.4",          # Ward linkage for the entity trees (stwm_utils/tree.py)
     "scipy>=1.11",                # sparse graphs and matching (tree.py, memberships.py)
@@ -26,9 +27,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["stwm_utils"]
-
-[tool.uv.sources]
-trainboard = { path = "../training-dashboard/python", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

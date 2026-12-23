@@ -3,7 +3,6 @@ benchmark.py (fake Sintel), with the smoke checkpoints."""
 
 import csv
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -14,16 +13,13 @@ import pytest
 from conftest import ROOT, blobs_clip
 
 from stwm_utils.data import write_video
-from stwm_utils.testing import SCRIPTS, fake_sintel_zips, texture
+from stwm_utils.testing import SCRIPTS, fake_sintel_zips, texture, recorded_runs
 
 ENTITY = ["--entities", "3", "--style-entities", "2", "--min-style-cells", "4", "--window", "4", "--overlap", "1"]
 
 
 def script(*args: str) -> subprocess.CompletedProcess:
-    # the dashboard package as uv installs it; conftest.py only puts it on this process's path
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT.parent / "training-dashboard" / "python"),
-                                                         os.environ.get("PYTHONPATH", "")])}
-    r = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True, env=env)
+    r = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     return r
 
@@ -59,12 +55,12 @@ def test_stylize(media, smoke_ckpt, affinity_ckpt):
 def test_evaluate(media, smoke_ckpt):
     tmp, ckpt = smoke_ckpt
     script("scripts/evaluate.py", "--videos", str(media / "videos"), "--styles", str(media / "styles"),
-               "--ckpt", str(ckpt), "--config", "configs/smoke.toml", "--set", f"run.logdir={tmp / 'eval-runs'}",
+               "--ckpt", str(ckpt), "--config", "configs/smoke.toml", "--set", f"run.tracking_uri=sqlite:///{tmp / 'eval-runs' / 'mlflow.db'}",
                "--frames", "6", "--size", "64", "--max-gain", "1.5", *ENTITY)
-    run = next((tmp / "eval-runs").iterdir())
-    meta = json.loads((run / "run.json").read_text())
-    assert meta["status"] == "done" and {g["status"] for g in meta["gates"]} <= {"pass", "fail", "warn"}
-    assert len(meta["gates"]) == 3                                  # flicker, edges, reference swap (two styles)
+    [run] = recorded_runs(f"sqlite:///{tmp / 'eval-runs' / 'mlflow.db'}")
+    gates = [v for k, v in run.data.tags.items() if k.startswith("gate.")]
+    assert run.info.status == "FINISHED" and all(v.startswith(("pass", "fail", "warn")) for v in gates)
+    assert len(gates) == 3                                  # flicker, edges, reference swap (two styles)
 
 
 def fake_bsds(folder: Path, n: int = 2, h: int = 72, w: int = 96) -> None:
@@ -113,7 +109,7 @@ def test_benchmark(tmp_path, smoke_ckpt):
     cv2.imwrite(str(tmp_path / "styles" / "s0.png"), texture(96, 128, seed=10))
     out = tmp_path / "out"
     script("scripts/benchmark.py", "--sintel", str(tmp_path / "sintel"), "--styles", str(tmp_path / "styles"),
-           "--ckpt", str(ckpt), "--config", "configs/smoke.toml", "--set", f"run.logdir={tmp_path / 'runs'}",
+           "--ckpt", str(ckpt), "--config", "configs/smoke.toml", "--set", f"run.tracking_uri=sqlite:///{tmp_path / 'runs' / 'mlflow.db'}",
            "--frames", "6", "--scale", "1", "--every", "2", "--long-gap", "3", "--bootstrap", "20",
            "--judge-weights", "random", "--style-size", "80", "--alphas", "0.6", "--out", str(out), *ENTITY)
     rows = list(csv.DictReader(open(out / "results.csv")))

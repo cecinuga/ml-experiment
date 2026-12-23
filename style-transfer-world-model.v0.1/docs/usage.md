@@ -19,7 +19,7 @@ read the [README](../README.md) first. Run every command from the STWM folder
 
 ```bash
 cd style-transfer-world-model.v0.1
-uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenCV, the dashboard
+uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenCV, MLflow
 cp .env.example .env                         # optional: a Hugging Face token (Setup, below)
 
 # training data, then a test set that training never sees (--exclude skips what ../datasets/davis/train already has)
@@ -28,8 +28,7 @@ uv run ../utils/scripts/get_paintings.py     # 600 public-domain paintings -> ..
 uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos
 uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 
-uv run trainboard serve --logdir runs        # the dashboard, in a second terminal -> http://localhost:6006
-                                             # (--root .. instead: every version's runs)
+uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db   # second terminal, http://localhost:5000
 uv run scripts/train.py decoder              # the only training STWM needs (8 to 11 h on a 4-core CPU)
 
 uv run scripts/stylize.py --video ../datasets/davis/test/videos/davis-paragliding.avi --style ../datasets/davis/test/paintings/aic-25749.jpg
@@ -38,14 +37,14 @@ uv run scripts/evaluate.py                   # the gates, on the test set
 
 Before downloading anything, `uv run scripts/train.py decoder --config configs/smoke.toml` runs the
 whole path in two minutes on procedural data (random encoder weights: it proves the plumbing and
-fills the dashboard, it learns nothing useful).
+records a run in MLflow, it learns nothing useful).
 
 Every script prints its options with `--help`. The sections below are the same options, with notes.
 
 ## Setup
 
 ```bash
-uv sync --extra dev        # PyTorch (CPU wheels), timm, OpenCV, the dashboard, pytest
+uv sync --extra dev        # PyTorch (CPU wheels), timm, OpenCV, MLflow, pytest
 cp .env.example .env       # optional, see below
 ```
 
@@ -62,11 +61,10 @@ Two optional settings, read from `.env` (a variable already set in the shell win
 | `HF_TOKEN` | Hugging Face access token ([settings/tokens](https://huggingface.co/settings/tokens), "read" is enough). Used only when the weights are not cached yet; lifts the anonymous rate limit. |
 | `HF_HUB_CACHE` | Where downloaded weights are kept (default `~/.cache/huggingface/hub`). |
 
-**Dashboard.** Build the UI once (see [`../training-dashboard/README.md`](../../training-dashboard/README.md)),
-then run `uv run trainboard serve --logdir runs` **from this folder** and open http://localhost:6006. To watch every version at once, use `uv run trainboard serve --root ..` instead: it shows the runs of
-the whole repository, grouped by version, and picks up a new version's `runs/` without a restart.
-`uv run` uses the nearest `pyproject.toml` up the tree, and this folder's is the one that installs
-the dashboard with PyTorch.
+**Watching runs.** Every training and evaluation run is recorded in MLflow. From this folder,
+`uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db`
+serves them at http://localhost:5000 (choose **Model training** at the top left), live while they train.
+All folders share that one store; `run.tracking_uri` or `MLFLOW_TRACKING_URI` sends runs elsewhere.
 
 ## Data: `get_davis.py`, `get_paintings.py`
 
@@ -146,13 +144,13 @@ uv run scripts/train.py decoder --set decoder.batch_clips=4        # half the me
 |---|---|---|
 | `--config PATH` | `configs/stwm.toml` | the config; every key and its default is in `stwm_utils/config.py` (in `../utils`) |
 | `--set KEY=VALUE` | | override one config value (repeatable), e.g. `--set decoder.lr=5e-4` |
-| `--resume PATH` | | continue from a `last.pt` of the same stage, in the same dashboard run |
+| `--resume PATH` | | continue from a `last.pt` of the same stage, in the same MLflow run |
 | `--decoder PATH` | `checkpoints/decoder.pt` | `dynamics` only: reuse this decoder's latent statistics |
 
 Every stage writes `checkpoints/STAGE/RUN/last.pt` (and `best.pt` for the decoder), and
 `checkpoints/decoder.pt` is always the best decoder so far: the default `--ckpt` of the other
 scripts. Configs: `stwm.toml` (default), `smoke.toml` (two-minute check, random encoder weights:
-it proves the plumbing and fills the dashboard, it learns nothing useful), `jepa_scratch.toml`
+it proves the plumbing and records a run in MLflow, it learns nothing useful), `jepa_scratch.toml`
 (the fallback).
 
 ## Stylising: `stylize.py`
@@ -315,7 +313,7 @@ uv run scripts/evaluate.py --bands 0 2 8                     # the same gates wi
 
 Every (video, style) pair is stylised and scored against the [gates](../README.md#what-works-and-what-does-not-yet):
 flicker, edges kept and, with two or more styles, the reference swap. The results go to the
-dashboard as a run tagged `evaluate`: one step per pair, the gates, and an image grid per video.
+MLflow record as a run of kind `evaluate`: one step per pair, the gates, and an image grid per video.
 If the test set is empty, it falls back to the validation split of the training data, and says so.
 
 | Option | Default | What it does |
@@ -326,7 +324,7 @@ If the test set is empty, it falls back to the validation split of the training 
 | `--frames N` | 48 | frames per video |
 | `--size PX` | 256 | short side of the evaluated frames |
 | `--ckpt PATH` | `checkpoints/decoder.pt` | decoder checkpoint |
-| `--config PATH`, `--set KEY=VALUE` | `configs/stwm.toml` | device, test set and dashboard folder come from the config |
+| `--config PATH`, `--set KEY=VALUE` | `configs/stwm.toml` | device, test set and MLflow store come from the config |
 | `--alpha A` | `transfer.alpha` (0.6) | style strength |
 | `--bands SIGMA ...` | no split | multi-band transfer; run once with and once without to compare |
 | `--chunk N`, `--cache-mb MB` | 2, 1024 | as in `stylize.py` |
@@ -369,7 +367,7 @@ uv run ../utils/scripts/get_paintings.py --count 600
 uv run ../utils/scripts/get_davis.py --count 6 --out ../datasets/davis/test/videos --exclude ../datasets/davis/train/videos
 uv run ../utils/scripts/get_paintings.py --count 12 --out ../datasets/davis/test/paintings --exclude ../datasets/davis/train/paintings
 
-uv run trainboard serve --logdir runs          # second terminal, http://localhost:6006
+uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db   # second terminal, http://localhost:5000
 uv run scripts/train.py decoder                # configs/stwm.toml: 20,000 steps, seed 0
 
 # the two test pairs shown in the README, at alpha 0.6
@@ -392,7 +390,7 @@ training step of 32 frames at 128 px crops (the range is the load of the shared 
 the default 20,000 steps take about 8 to 11 hours. About half of each step is the backward
 pass, mostly through the decoder's convolutions and through the frozen encoder for the
 perceptual term. The gates are re-checked at every validation pass, so you can tell early
-whether a run is on track; the dashboard shows the time left.
+whether a run is on track.
 
 Memory: about 4.5 GB peak RAM for training at the defaults (measured peak resident memory,
 8 clips of 4 frames per step). Most of it is activations kept for the backward pass, so
@@ -466,5 +464,5 @@ Everything else this version runs on lives in the shared package [`../utils`](..
 ```
 
 Generated folders (git-ignored): `cache/` (frames as arrays), `checkpoints/`
-(`checkpoints/decoder.pt` is always the best decoder so far), `runs/` (dashboard logs),
+(`checkpoints/decoder.pt` is always the best decoder so far), `../mlruns/` (MLflow runs),
 `outputs/` (stylised videos).

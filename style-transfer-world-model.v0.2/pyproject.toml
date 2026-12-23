@@ -11,7 +11,6 @@ dependencies = [
     "timm>=1.0",                  # the frozen ConvNeXt-V2 FCMAE encoder (weights from the Hugging Face hub)
     "numpy>=1.26",
     "opencv-python-headless>=4.9",
-    "trainboard",                 # the training dashboard, ../training-dashboard
     "python-dotenv>=1.0",         # HF_TOKEN and HF_HUB_CACHE from .env (stwm_utils/hub.py)
     "stwm-utils",                 # the code every STWM version shares, ../utils
     "scikit-learn>=1.4",          # Ward linkage for the entity trees
@@ -25,7 +24,6 @@ dev = ["pytest>=8"]
 package = false
 
 [tool.uv.sources]
-trainboard = { path = "../training-dashboard/python", editable = true }
 stwm-utils = { path = "../utils", editable = true }
 # CPU-only PyTorch wheels: no multi-GB CUDA download on a machine without an NVIDIA GPU.
 # With a GPU, delete these two lines (PyPI's default wheels include CUDA).

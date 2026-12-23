@@ -35,14 +35,13 @@ is a folder that changes one idea; what the versions share lives once, in `utils
 |---|---|
 | `utils/` | the package `stwm_utils` (encoders, decoder, transport, optical flow, data, metrics, training, benchmark) and, in `scripts/`, the dataset downloaders |
 | `style-transfer-world-model.v0.N/` | one version: its pipeline (`stwm/`), configs, command-line scripts, tests, a README written as an article, and `docs/usage.md` with every command |
-| `domain-generalizable-segmentation.v0.1/` | a separate line of work: instance segmentation trained in one visual domain and used in others. Same layout as a version; it records its runs in MLflow (`mlruns/` at the root, git-ignored) instead of `trainboard`, and trains on labels, which its drawn scenes provide |
-| `training-dashboard/` | `trainboard`, the training logger and web dashboard that every version uses |
+| `domain-generalizable-segmentation.v0.1/` | a separate line of work: instance segmentation trained in one visual domain and used in others. Same layout as a version; it trains on labels, which its drawn scenes provide |
+| `mlruns/` | the MLflow record of every training and evaluation run of every folder, created on the first run and git-ignored |
 | `datasets/` | all the data, shared by every version and git-ignored except for its READMEs |
 | `tools/` | repository tooling: `check_guidelines.py` checks the facts behind sections 5 and 6 |
 | `world-swap.v0.N/` | WorldSwap, a separate project: replaces every object of a street video by its counterpart in a reference world. A PyTorch segmenter trained with labels and tracked in MLflow (`mlruns/`, git-ignored), then a runtime without learned weights |
 
-- Each of these folders is its own uv project with its own `pyproject.toml` (the dashboard's is in
-  `training-dashboard/python/`): run commands from inside the folder. The `pyproject.toml` at the
+- Each of these folders is its own uv project with its own `pyproject.toml`: run commands from inside the folder. The `pyproject.toml` at the
   root is not the STWM environment.
 - Paths in configs and scripts are relative to the version folder (`../datasets/...`). Never
   hard-code an absolute path.
@@ -107,7 +106,7 @@ Validate in tiers:
    (colour statistics) and temporal stability (flicker), each with its pass gate. Look at the frames
    too: a contact sheet shows what an average hides.
 9. Record with every result the commit, config, data, seeds, machine, wall time and peak RAM, and log
-   training to the dashboard. Keep conclusions in the version README, and keep failed ideas there
+   training to MLflow. Keep conclusions in the version README, and keep failed ideas there
    with the reason they failed.
 
 Before a long training run:
@@ -249,8 +248,8 @@ should not.
   (the commands and the numbers), and what was not tested.
 - This repository is public. Never commit secrets (`.env`, tokens), personal information, links to
   private chats or agent sessions, or absolute paths from a personal machine.
-- Never commit data, checkpoints, dashboard runs or caches. They are git-ignored (`datasets/`,
-  `checkpoints/`, `runs/`, `cache/`); check `git status` before committing.
+- Never commit data, checkpoints, MLflow runs or caches. They are git-ignored (`datasets/`,
+  `checkpoints/`, `mlruns/`, `cache/`); check `git status` before committing.
 - Ask the person first before you delete or move data or checkpoints, change a default or a public
   function's signature, add a dependency or pretrained weights, start a run longer than about an
   hour, rewrite history or force-push, or do anything else that cannot be undone.

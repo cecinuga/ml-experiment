@@ -71,3 +71,12 @@ def fake_sintel_zips(cache: Path, seqs=("alley_9", "cave_9"), t: int = 6, h: int
                     ze.writestr(f"training/invalid/{seq}/frame_{k + 1:04d}.png",
                                 cv2.imencode(".png", np.zeros((h, w), np.uint8))[1].tobytes())
     (cache / "tmp.flo").unlink()
+
+
+def recorded_runs(uri: str) -> list:
+    """Every MLflow run of the store at `uri` (all experiments), as mlflow Run objects."""
+    import mlflow
+
+    client = mlflow.MlflowClient(uri)
+    ids = [e.experiment_id for e in client.search_experiments()]
+    return list(client.search_runs(ids))

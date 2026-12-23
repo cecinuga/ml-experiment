@@ -1,4 +1,4 @@
-"""Check STWM v0.2 against its gates on the test set, and show the result in the dashboard.
+"""Check STWM v0.2 against its gates on the test set, and record the result in MLflow.
 
   uv run scripts/evaluate.py                                   # test set: first 3 videos x first 3 paintings
   uv run scripts/evaluate.py --max-videos 0 --max-styles 0     # every test video with every test painting

@@ -3,9 +3,9 @@ end to end with a resume."""
 
 from __future__ import annotations
 
-import json
 import os
 
+import mlflow
 import pytest
 import torch
 from conftest import ROOT, smoke_overrides
@@ -15,6 +15,7 @@ from stwm.critics import PatchCritic, WorldCritic, random_patches
 from stwm.generator import Generator
 from stwm.semantic import Step, critic_view
 from stwm.world import fixed_map, lowpass, random_entities, world_code
+from stwm_utils.testing import recorded_runs
 
 
 def batch(seed: int = 0, b: int = 2, c: int = 8, n: int = 8):
@@ -88,8 +89,8 @@ def test_smoke_run_and_resume(smoke_ckpts):
     finally:
         os.chdir(cwd)
     assert torch.load(out, weights_only=False)["step"] == 14
-    run_json = next((tmp / "runs").glob(f"{full['run_id']}*/run.json"))
-    assert "Resumed" in (run_json.parent / "events.jsonl").read_text()
+    logs = (tmp / "runs" / "artifacts").glob(f"*/{full['run_id']}/artifacts/events/*.log")
+    assert any("Run resumed." in log.read_text() for log in logs)
 
 
 def test_validation_numbers_at_init():
@@ -129,12 +130,12 @@ def test_critic_view_detail_hides_the_coarse_layout():
 
 def test_aug_r_is_logged(smoke_ckpts):
     """ADA's r used to be logged only when (step + 1) % aug_every == 0 and step % log_every == 0, which never
-    happens when both are even (only the last step slipped through): it must reach the dashboard at the first log
+    happens when both are even (only the last step slipped through): it must reach MLflow at the first log
     step after each update. The smoke run updates p every 2 steps and logs every 2 over 12 steps."""
     tmp = smoke_ckpts[0]
-    counts = []
-    for f in (tmp / "runs").glob("*/scalars.jsonl"):
-        counts.append(sum("aug/r" in json.loads(line)["values"] for line in f.read_text().splitlines()))
+    client = mlflow.MlflowClient(f"sqlite:///{tmp / 'runs' / 'mlflow.db'}")
+    counts = [len(client.get_metric_history(run.info.run_id, "aug/r"))
+              for run in recorded_runs(client.tracking_uri) if "aug/r" in run.data.metrics]
     assert max(counts) >= 5
 
 

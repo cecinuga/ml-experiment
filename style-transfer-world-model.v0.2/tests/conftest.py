@@ -8,7 +8,6 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent / "utils"))
-sys.path.insert(0, str(ROOT.parent / "training-dashboard" / "python"))
 
 
 @pytest.fixture(scope="session")
@@ -36,7 +35,7 @@ def smoke_ckpt(tmp_path_factory):
     from stwm_utils.training import train_decoder
 
     tmp = tmp_path_factory.mktemp("smoke")
-    over = [f"run.logdir={tmp / 'runs'}", f"run.ckpt_dir={tmp / 'ck'}", f"data.cache_dir={tmp / 'cache'}",
+    over = [f"run.tracking_uri=sqlite:///{tmp / 'runs' / 'mlflow.db'}", f"run.ckpt_dir={tmp / 'ck'}", f"data.cache_dir={tmp / 'cache'}",
             "decoder.steps=4", "decoder.eval_every=2", "decoder.sample_every=2", "decoder.ckpt_every=2"]
     cwd = os.getcwd()
     os.chdir(ROOT)
@@ -56,7 +55,7 @@ def affinity_ckpt(smoke_ckpt):
     from stwm.config import load_config
 
     tmp, dec = smoke_ckpt
-    over = [f"run.logdir={tmp / 'runs'}", f"run.ckpt_dir={tmp / 'ck'}", f"data.cache_dir={tmp / 'cache'}"]
+    over = [f"run.tracking_uri=sqlite:///{tmp / 'runs' / 'mlflow.db'}", f"run.ckpt_dir={tmp / 'ck'}", f"data.cache_dir={tmp / 'cache'}"]
     cwd = os.getcwd()
     os.chdir(ROOT)
     try:

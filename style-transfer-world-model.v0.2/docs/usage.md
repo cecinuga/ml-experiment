@@ -14,7 +14,7 @@ is, how it works and why, read the [README](../README.md) first. Run every comma
 
 ```bash
 cd style-transfer-world-model.v0.2
-uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, the dashboard
+uv sync --extra dev                          # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, MLflow
 cp .env.example .env                         # optional: a Hugging Face token (Setup, below)
 
 # the same data as v0.1, in the shared ../datasets folder: skip these if v0.1 already downloaded it
@@ -40,7 +40,7 @@ Every script prints its options with `--help`. The sections below are the same o
 ## Setup
 
 ```bash
-uv sync --extra dev        # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, the dashboard, pytest
+uv sync --extra dev        # PyTorch (CPU wheels), timm, OpenCV, scikit-learn, SciPy, MLflow, pytest
 cp .env.example .env       # optional, see below
 ```
 
@@ -60,9 +60,10 @@ read from `.env` (a variable already set in the shell wins over the file):
 | `HF_TOKEN` | Hugging Face access token ([settings/tokens](https://huggingface.co/settings/tokens), "read" is enough). Used only when the weights are not cached yet; lifts the anonymous rate limit. |
 | `HF_HUB_CACHE` | Where downloaded weights are kept (default `~/.cache/huggingface/hub`). |
 
-**Dashboard.** Build the UI once (see [`../training-dashboard/README.md`](../../training-dashboard/README.md)),
-then run `uv run trainboard serve --logdir runs` from this folder and open http://localhost:6006. To watch every version at once, use `uv run trainboard serve --root ..` instead: it shows the runs of
-the whole repository, grouped by version, and picks up a new version's `runs/` without a restart.
+**Watching runs.** Every training and evaluation run is recorded in MLflow. From this folder,
+`uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db`
+serves them at http://localhost:5000 (choose **Model training** at the top left), live while they train.
+All folders share that one store; `run.tracking_uri` or `MLFLOW_TRACKING_URI` sends runs elsewhere.
 
 ## Data
 
@@ -111,7 +112,7 @@ uv run scripts/train.py affinity --set affinity.steps=1000        # shorter
 |---|---|---|
 | `--config PATH` | `configs/stwm.toml` | the config; every key and its default is in `stwm/config.py` (`[entity]`, `[affinity]`) and `../utils/stwm_utils/config.py` (the rest) |
 | `--set KEY=VALUE` | | override one config value (repeatable), e.g. `--set affinity.hidden=48` |
-| `--resume PATH` | | continue from a `last.pt` of the same stage, in the same dashboard run |
+| `--resume PATH` | | continue from a `last.pt` of the same stage, in the same MLflow run |
 | `--decoder PATH` | `checkpoints/decoder.pt` | `affinity` and `dynamics`: the decoder checkpoint whose encoder and latent statistics the stage reads |
 
 **Reusing v0.1's decoder.** v0.2 changes nothing in the encoder or the decoder, so a decoder
@@ -229,7 +230,7 @@ uv run scripts/evaluate.py --max-gain 1.5 --colour-mode entity
 
 The same check as v0.1's: every (video, style) pair is stylised and scored against the gates
 (flicker at most 1.3 for the worst pair, edges kept at least 0.5, and, with two or more styles, each
-output closest to its own style). The results go to the dashboard as a run tagged `evaluate`. The
+output closest to its own style). The results go to the MLflow record as a run of kind `evaluate`. The
 data, model and speed options are v0.1's (`--videos`, `--styles`, `--max-videos`, `--max-styles`,
 `--frames` 48, `--size` 256, `--ckpt`, `--config`, `--set`, `--alpha`, `--chunk`, `--cache-mb`);
 every option of the Entities and Transfer tables above works here too.

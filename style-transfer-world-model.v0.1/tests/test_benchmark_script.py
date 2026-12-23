@@ -28,7 +28,7 @@ def bench_data(tmp_path_factory):
     (tmp / "styles").mkdir()
     for i in range(2):
         cv2.imwrite(str(tmp / "styles" / f"s{i}.png"), texture(96, 128, seed=10 + i))
-    over = [f"run.logdir={tmp / 'runs'}", f"run.ckpt_dir={tmp / 'ck'}", f"data.cache_dir={tmp / 'cache-stwm'}",
+    over = [f"run.tracking_uri=sqlite:///{tmp / 'runs' / 'mlflow.db'}", f"run.ckpt_dir={tmp / 'ck'}", f"data.cache_dir={tmp / 'cache-stwm'}",
             "decoder.steps=4", "decoder.eval_every=2", "decoder.sample_every=2", "decoder.ckpt_every=2"]
     cwd = os.getcwd()
     os.chdir(ROOT)
@@ -41,13 +41,10 @@ def bench_data(tmp_path_factory):
 
 def bench(tmp: Path, ckpt: Path, *extra: str) -> subprocess.CompletedProcess:
     cmd = [sys.executable, "scripts/benchmark.py", "--sintel", str(tmp / "sintel"), "--styles", str(tmp / "styles"),
-           "--ckpt", str(ckpt), "--config", "configs/smoke.toml", "--set", f"run.logdir={tmp / 'runs'}",
+           "--ckpt", str(ckpt), "--config", "configs/smoke.toml", "--set", f"run.tracking_uri=sqlite:///{tmp / 'runs' / 'mlflow.db'}",
            "--frames", "6", "--scale", "1", "--every", "2", "--long-gap", "3", "--bootstrap", "40",
            "--judge-weights", "random", "--style-size", "80", *extra]
-    # the dashboard package as uv installs it; conftest.py only puts it on this process's path
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT.parent / "training-dashboard" / "python"),
-                                                         os.environ.get("PYTHONPATH", "")])}
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, env=env)
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     return r
 
