@@ -5,7 +5,18 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "torch>=2.6",                 # every training run in this repository uses PyTorch
     "matplotlib",
     "numpy",
     "matplotlib-inline>=0.2.2",
 ]
+
+[tool.uv.sources]
+# CPU-only PyTorch wheels: no multi-GB CUDA download on a machine without an NVIDIA GPU.
+# With a GPU, delete these two lines (PyPI's default wheels include CUDA).
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

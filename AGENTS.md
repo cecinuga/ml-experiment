@@ -70,6 +70,8 @@ Validate in tiers:
 
 ## 3. Project constraints
 
+- **PyTorch for training.** Every training run is written in PyTorch: model, loss, gradients,
+  optimiser and schedule. No other training framework is a dependency.
 - **Low-resource target.** The code must run on a desktop CPU with no GPU and a few GB of RAM. For
   every new module give its parameter count, its weight size in MB and its working memory at 480p,
   as the version READMEs do.
