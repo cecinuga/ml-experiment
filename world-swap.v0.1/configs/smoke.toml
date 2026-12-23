@@ -1,0 +1,33 @@
+# Two minutes end to end on toy streets: no download, a tiny model. It proves that the code runs and that the
+# MLflow page fills up; it learns next to nothing.
+
+[run]
+name = "smoke"
+ckpt_dir = "checkpoints/smoke"
+
+[data]
+synthetic = true
+workers = 0
+
+[model]
+width = 0.125
+class_width = 0
+
+[train]
+steps = 60
+batch = 4
+sizes = [128, 160]
+shares = [0.5, 0.5]
+warmup = 10
+ema = 0.95
+log_every = 5
+eval_every = 20
+ckpt_every = 20
+
+[eval]
+size = 160
+batch = 8
+preview = 4
+
+[track]
+system_every = 2

@@ -1,0 +1,13 @@
+# The real run: 30 street classes on COCO photos with COCO and LVIS masks, from random weights.
+# scripts/get_street_data.py writes the data it reads.
+
+[run]
+name = "street"
+ckpt_dir = "checkpoints/street"
+
+[train]
+steps = 30000
+batch = 16
+sizes = [224, 320, 416]
+shares = [0.4, 0.3, 0.3]
+lr = 2e-3
