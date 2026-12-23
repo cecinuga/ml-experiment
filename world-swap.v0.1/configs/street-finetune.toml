@@ -1,0 +1,23 @@
+# The same task starting from published COCO weights (yolov8n-seg.pt): 22 of the 30 classes are known already,
+# and only lamps, poles, signs, bins, cones, mailboxes, barrels and statues start from nothing.
+# The weights are AGPL-3.0: read "Licences" in the README before publishing anything trained from them.
+
+[run]
+name = "street-finetune"
+ckpt_dir = "checkpoints/street-finetune"
+
+[model]
+init = "checkpoints/yolov8n-seg.pt"
+
+[train]
+steps = 3000
+batch = 16
+sizes = [320, 416]
+shares = [0.5, 0.5]
+lr = 1e-3               # for the last class layers, where the new classes start from nothing
+body_lr = 0.03          # everything else moves 33 times more slowly, or it forgets what it knows (README, "Results")
+keep_norms = true
+warmup = 100
+freeze = 0.3
+eval_every = 500
+ckpt_every = 250

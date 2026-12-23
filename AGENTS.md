@@ -39,6 +39,7 @@ is a folder that changes one idea; what the versions share lives once, in `utils
 | `training-dashboard/` | `trainboard`, the training logger and web dashboard that every version uses |
 | `datasets/` | all the data, shared by every version and git-ignored except for its READMEs |
 | `tools/` | repository tooling: `check_guidelines.py` checks the facts behind sections 5 and 6 |
+| `world-swap.v0.N/` | WorldSwap, a separate project: replaces every object of a street video by its counterpart in a reference world. A PyTorch segmenter trained with labels and tracked in MLflow (`mlruns/`, git-ignored), then a runtime without learned weights |
 
 - Each of these folders is its own uv project with its own `pyproject.toml` (the dashboard's is in
   `training-dashboard/python/`): run commands from inside the folder. The `pyproject.toml` at the

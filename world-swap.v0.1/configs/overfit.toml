@@ -1,0 +1,37 @@
+# Learn eight photos by heart: two minutes that show whether labels, losses and network fit together.
+# It validates on the same eight photos, so the loss must collapse and the mask AP must climb far above what a
+# real run reaches. If they do not, something is broken and a longer training will not fix it.
+
+[run]
+name = "overfit"
+ckpt_dir = "checkpoints/overfit"
+
+[data]
+val = "../datasets/street/train"
+train_limit = 8
+val_limit = 8
+
+[augment]
+mosaic = 0.0
+zoom = [1.0, 1.0]
+flip = 0.0
+hue = 0.0
+saturation = 0.0
+value = 0.0
+
+[train]
+steps = 400
+batch = 8
+sizes = [256]
+shares = [1.0]
+warmup = 30
+ema = 0.95
+eval_every = 100
+ckpt_every = 400
+
+[eval]
+size = 256
+batch = 8
+
+[track]
+log_model = false
