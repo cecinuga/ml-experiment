@@ -186,12 +186,12 @@ nothing about generalization. These come from elsewhere, and each covers scenes 
 
 | Dataset | Scenes | Separate objects | Access | Use it for |
 |---|---|---|---|---|
-| [GOOSE](https://goose-dataset.de/docs/setup/) | forest tracks, fields, off-road, all seasons (Germany) | 24 classes, **tree trunks**, rocks, poles and cars among them | direct, 2.9 GB for the 960 validation photos | forests |
+| [GOOSE](https://goose-dataset.de/docs/setup/) | forest tracks, fields, off-road, all seasons (Germany) | 26 classes, **tree trunks**, rocks, poles and cars among them | direct, 2.9 GB for the 962 validation photos | forests |
 | [Cityscapes](https://www.cityscapes-dataset.com/) | streets of 50 cities, with parked cars | people, riders and 6 kinds of vehicle | free account | cities, rows of parked cars |
 | [ADE20K](https://ade20k.csail.mit.edu/) | rooms, streets, landscapes; 2,000 validation photos | every object, exhaustively | [on request](https://ade20k.csail.mit.edu/request_data) | rooms, landscapes |
 | [FinnWoodlands](https://github.com/juanb09111/FinnForest) | Finnish forest | 2,562 tree trunks, by species | Google Drive | forests, a second opinion |
 
-GOOSE needs no account. Its validation split is enough for a test:
+GOOSE needs no account. Its validation split is enough for a test (5.6 GB of disk with the archive):
 
 ```bash
 mkdir -p ../datasets/goose
@@ -199,12 +199,23 @@ mkdir -p ../datasets/goose
   set -e
   cd ../datasets/goose
   curl -fC - --retry 5 -O https://goose-dataset.de/storage/goose_2d_val.zip
+  echo "902b2596e3c7d4b0fde508fb39ab360b  goose_2d_val.zip" | md5sum -c        # taken in December 2026
   unzip -qn goose_2d_val.zip
 )
 ```
 
-The objects are in `labels/val/.../*_instanceids.png`, the classes in `*_labelids.png`, and their names in
-`goose_label_mapping.csv`.
+It is a hard forest test: 25,301 separate tree trunks, in 819 of the 962 photos, half of which show 24 or
+more. For each photo of 2048 × 1000 pixels:
+
+* `images/val/<drive>/*_windshield_vis.png` is the colour photo. The `*_nir.png` beside it is near infrared:
+  leave it out.
+* `labels/val/<drive>/*_instanceids.png` holds the number of the object at each pixel, 0 for none. The numbers
+  are unique in a photo.
+* `labels/val/<drive>/*_labelids.png` holds the class, named in `goose_label_mapping.csv`. The column
+  `has_instance` tells the classes that have separate objects.
+
+Trunks are thin, so image size matters more here. In the grouping test above, on 100 of these photos at half
+size, 99.3% of the objects of 32 pixels or more came back, but only 95.3% of all of them.
 
 Cityscapes asks for your account's name and password in the terminal:
 
@@ -270,9 +281,9 @@ On 23 December 2026, on Linux.
   labels (118,287 images). `train2017.zip` was downloaded in full for its checksum and its file list was
   read (118,287 photos, 19.3 GB unpacked), but it was not unpacked. The scene counts, the licence shares and
   the unlabelled area were counted in the label files, not taken from papers.
-* **GOOSE:** not downloaded, its server could not be reached from the test machine. The address is the one
-  in the authors' own
-  [download script](https://github.com/FraunhoferIOSB/goose_dataset/blob/main/scripts/download_goose.sh).
+* **GOOSE:** the block above was run as written, and the counts come from its files. They differ slightly
+  from the paper, which gives 960 validation photos and 24 classes with separate objects. The checksum was
+  taken from this download, because the authors publish none on the pages read for this guide.
 * **Cityscapes, ADE20K, FinnWoodlands, EntitySeg:** not downloaded. What is written here comes from their
   own pages and papers. The Cityscapes command was tried only up to its help text.
 
