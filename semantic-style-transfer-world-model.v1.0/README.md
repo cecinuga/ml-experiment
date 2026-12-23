@@ -135,7 +135,7 @@ Because the encoder is frozen, every image and every kept video frame is encoded
 scales (128 and 176 pixels on the short side), and cached as float16 latents with their flows; the
 training loop never runs the encoder. Crops are taken straight from the cache.
 
-**On the dashboard** (trainboard) the stage logs every loss, both critics' logits on real, fake and
+**In MLflow** the stage logs every loss, both critics' logits on real, fake and
 mismatched latents, the augmentation probability, and four held-out gates, evaluated on the averaged
 G: rebuild ratio below 0.7 (G puts back real detail), world effect above 0.05 (G listens to the
 code; 0 at initialisation), the share of the distance to the target world closed (sliced Wasserstein
@@ -309,7 +309,7 @@ default; any wider licence chosen with `--licenses` needs the attribution record
   fixed-seed training step within float32 rounding (2.4e-6 absolute), the same entity labels and memberships,
   and output frames equal except 0.002% of values that differ by one level (float32 rounding in the
   low-pass and in G's channels-last layout).
-* **The first run's fixes** (critics' view, ADA's r on the dashboard, flushing subnormals) were
+* **The first run's fixes** (critics' view, ADA's r in the logged metrics, flushing subnormals) were
   checked against the code before them: with the defaults, all 98 logged values of the first 61
   steps of the real configuration are bit-identical to the original run's.
 * **The shared code**: the tests of `utils/` (including the downloader against a fake server), v0.1

@@ -3,7 +3,7 @@
 Every (video, style) pair is stylised and scored: flicker relative to the input (gate <= 1.3),
 edges kept (gate >= 0.5) and, with two or more styles, the reference swap (each output must be
 closest to its own style). Only how a version stylises differs, so a version's evaluate.py adds
-its own options and calls `run` with them; the data, the scores, the gates and the dashboard
+its own options and calls `run` with them; the data, the scores, the gates and the MLflow record
 are the same for all.
 """
 
@@ -44,7 +44,7 @@ def add_args(p: argparse.ArgumentParser, chunk: int, cache_mb: float) -> argpars
     model.add_argument("--ckpt", default="checkpoints/decoder.pt", metavar="PATH",
                        help="decoder checkpoint from `train.py decoder` (default: %(default)s)")
     model.add_argument("--config", default="configs/stwm.toml", metavar="PATH",
-                       help="config for the device, the test set and the dashboard folder (default: %(default)s)")
+                       help="config for the device, the test set and the MLflow store (default: %(default)s)")
     model.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
                        help="override a config value, e.g. --set run.device=cuda (repeatable)")
 
@@ -69,7 +69,7 @@ def run(a: argparse.Namespace, cfg, model, options: dict, setting: str = "") -> 
     """
     alpha = cfg.transfer.alpha if a.alpha is None else a.alpha
 
-    from trainboard import Run
+    from .tracking import Run
 
     vfiles = first(list_files(a.videos or cfg.data.test_video_dirs, VIDEO_EXTS), a.max_videos)
     sfiles = first(list_files(a.styles or cfg.data.test_painting_dirs, IMAGE_EXTS), a.max_styles)
@@ -98,7 +98,7 @@ def run(a: argparse.Namespace, cfg, model, options: dict, setting: str = "") -> 
         sys.exit("nothing to evaluate: no videos or no styles found")
     print(f"evaluating {len(videos)} videos ({source_v}) x {len(styles)} styles ({source_s}) at alpha {alpha:g}")
 
-    with Run(cfg.run.logdir, name=cfg.run.name or "evaluate-stwm", experiment=EXPERIMENT,
+    with Run(cfg.run.tracking_uri, name=cfg.run.name or "evaluate-stwm", experiment=EXPERIMENT,
              config={**cfg.to_dict(), "eval": {"ckpt": a.ckpt, "alpha": alpha, **options,
                                                "videos": [v for v, _ in videos], "styles": [s for s, _ in styles]}},
              description="STWM on held-out videos and styles: flicker, edges, reference swap.",
@@ -149,4 +149,4 @@ def run(a: argparse.Namespace, cfg, model, options: dict, setting: str = "") -> 
                          value=f"{ok}/{len(outs)}", threshold="every output nearest its own style",
                          description="Each output is closer to the style it was given than to the other styles.")
         run.end_stage("eval")
-    print(f"flicker worst {worst_f:.3f}, edges worst {worst_e:.3f}; see the dashboard for details")
+    print(f"flicker worst {worst_f:.3f}, edges worst {worst_e:.3f}; see the MLflow run for details")

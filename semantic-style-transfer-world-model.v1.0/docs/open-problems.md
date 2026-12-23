@@ -62,7 +62,7 @@ cutoff. Prediction to refute: if G can learn the rebuild, alignment at cutoffs b
 well above 0.12 and the rebuild ratio falls below 1. If alignment stays near 0, no critic setting
 will save the content, and G's inputs or the rebuild task have to change.
 
-**Also worth doing.** Log alignment and loudness on the dashboard beside the rebuild ratio: the ratio
+**Also worth doing.** Log alignment and loudness to MLflow beside the rebuild ratio: the ratio
 alone cannot tell "writes nothing" from "writes the right detail, a little" or "writes the wrong
 detail, quietly".
 
@@ -142,7 +142,7 @@ Candidates and the test for each:
 
 ## 6. The held-out set is too small to rank runs
 
-The dashboard's gates use 8 content crops and 3 target worlds. Differences in the third decimal
+The logged gates use 8 content crops and 3 target worlds. Differences in the third decimal
 (for example rebuild ratio 1.018 against 1.030) are within what another draw of 8 crops would
 change. Measuring on 64 crops took seconds. Use 64 or more for the gates, report the spread across
 crops, and compare runs on two seeds or more.

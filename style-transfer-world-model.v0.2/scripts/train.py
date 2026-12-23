@@ -1,4 +1,4 @@
-"""Train STWM v0.2's modules, each stage live in the dashboard.
+"""Train STWM v0.2's modules, each stage live in MLflow.
 
   uv run scripts/train.py decoder                      # the decoder D (the same stage and checkpoint as v0.1)
   uv run scripts/train.py affinity                     # the neighbour predictor that marks entity boundaries

@@ -1,4 +1,4 @@
-"""Training stages, each logged live to the trainboard dashboard.
+"""Training stages, each recorded in MLflow (tracking.py).
 
     decoder   S2, the only stage STWM needs: train D to render the frozen
               encoder's latents back to pixels (reconstruction, no labels).
@@ -136,17 +136,17 @@ def cosine_lr(step: int, warmup: int, total: int, floor: float = 0.05) -> float:
 
 def begin_stage(cfg: Config, stage: str, description: str, resume: str | None):
     """What every stage does first: set up (seeds, threads, device), load the checkpoint to resume from, if any,
-    and open the stage's dashboard run (the same run again when resuming). Returns (device, checkpoint, run)."""
+    and open the stage's MLflow run (the same run again when resuming). Returns (device, checkpoint, run)."""
     device = setup(cfg)
     ck = torch.load(resume, map_location="cpu", weights_only=False) if resume else None
-    from trainboard import Run
+    from .tracking import Run
 
     run_id = ck["run_id"] if ck else None
     cfg_dict = cfg.to_dict()
     cfg_dict["environment"] = {"torch": torch.__version__, "threads": torch.get_num_threads(),
                                "device": cfg.run.device, "python": platform.python_version()}
-    run = Run(cfg.run.logdir, name=cfg.run.name or stage, experiment=EXPERIMENT, config=cfg_dict,
-              description=description, tags=[stage, cfg.encoder.kind], run_id=run_id, resume=run_id is not None)
+    run = Run(cfg.run.tracking_uri, name=cfg.run.name or stage, experiment=EXPERIMENT, config=cfg_dict,
+              description=description, tags=[stage, cfg.encoder.kind], run_id=run_id)
     return device, ck, run
 
 
@@ -345,10 +345,6 @@ def train_decoder(cfg: Config, resume: str | None = None) -> Path:
                                   "(STWM).", resume)
     with run:
         run.note("What this stage does", DECODER_NOTE)
-        run.add_stage("data", "Prepare data", "Cache videos and paintings as arrays; hold out validation clips.")
-        run.add_stage("stats", "Measure latents", "Per-channel mean and std of the frozen encoder's latents.")
-        run.add_stage("decoder", "Train decoder D", "Reconstruction with noisy latents. The only trained module "
-                      "of STWM.", total_steps=dc.steps)
         define_decoder_metrics(run, cfg)
 
         run.start_stage("data")
@@ -503,8 +499,6 @@ def train_dynamics(cfg: Config, decoder_ckpt: str | None = None, resume: str | N
           "Above 1 = the model has learned something about motion. Gate: above 1.05.", goal="max", group="Validation",
           headline=True, target=1.05)
         m("optim/lr", "Learning rate", "", group="Optimisation", scale="log")
-        run.add_stage("data", "Prepare data")
-        run.add_stage("dynamics", "Train P_dyn", total_steps=dy.steps)
         run.start_stage("data")
         split = prepare_data(cfg, log=run.event)
         clip_len = max(cfg.data.clip_len, dy.history + 2)
@@ -585,8 +579,6 @@ def train_jepa(cfg: Config, resume: str | None = None) -> Path:
           "count. 1 = every direction used; near 0 = collapse. Gate: above 0.25.", goal="max", group="Validation",
           target=0.25, headline=True)
         m("optim/lr", "Learning rate", "", group="Optimisation", scale="log")
-        run.add_stage("data", "Prepare data")
-        run.add_stage("jepa", "Train E + P_dyn", total_steps=jc.steps)
         run.start_stage("data")
         split = prepare_data(cfg, log=run.event)
         train_s, val_vs, _ = make_samplers(cfg, split, clip_len=jc.clip_len)

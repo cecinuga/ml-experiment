@@ -380,9 +380,9 @@ def main(doc: str, load_model, add_options=None, options=None, config_cls=None) 
             done = {(r["method"], r["clip"], r["style"]) for r in csv.DictReader(f)}
     if not a.resume and results.exists():
         results.unlink()
-    from trainboard import Run
+    from .tracking import Run
 
-    with Run(cfg.run.logdir, name=cfg.run.name or "benchmark-sintel",
+    with Run(cfg.run.tracking_uri, name=cfg.run.name or "benchmark-sintel",
              experiment=EXPERIMENT, config={**cfg.to_dict(), "benchmark": protocol, "methods": list(methods)},
              description="Track A: MPI Sintel with ground-truth flow, every method on the same pairs.",
              tags=["benchmark"]) as run:

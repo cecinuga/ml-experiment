@@ -110,8 +110,6 @@ def train_affinity(cfg, decoder_ckpt: str | None = "checkpoints/decoder.pt", res
           "paintings. Above 1 = the predictor knows what tends to sit next to what. Gate: above 1.1.", goal="max",
           group="Validation", headline=True, target=1.1)
         m("optim/lr", "Learning rate", "", group="Optimisation", scale="log")
-        run.add_stage("data", "Prepare data")
-        run.add_stage("affinity", "Train the neighbour predictor", total_steps=af.steps)
         run.start_stage("data")
         split = prepare_data(cfg, log=run.event)
         train_s, val_vs, val_ps = make_samplers(cfg, split, clip_len=1)

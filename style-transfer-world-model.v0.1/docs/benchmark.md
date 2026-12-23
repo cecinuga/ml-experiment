@@ -61,7 +61,7 @@ Outputs in `--out`: `results.csv` (one row per method and pair, written as it go
 and `summary.md` (mean and 95% bootstrap interval over pairs for every score, `fid_art` and
 `artfid`, and each method minus `--reference` pair by pair), `pareto.png` (content distance against
 style distance and against flicker; lower-left is better, STWM's alphas joined into a curve),
-`features/` (the Inception features), `settings.json`; and a dashboard run tagged `benchmark`.
+`features/` (the Inception features), `settings.json`; and an MLflow run of kind `benchmark`.
 
 Judge and AdaIN weights download on first use and are checked by SHA-256: AdaIN's normalised VGG19
 (80 MB) and decoder (14 MB) from its GitHub release, the LPIPS calibration layers (6 KB) with

@@ -3,7 +3,6 @@
 # ([entity], [affinity]); override anything with --set key=value.
 
 [run]
-logdir = "runs"            # trainboard serve --logdir runs
 ckpt_dir = "checkpoints"
 seed = 0
 threads = 0                # 0 = all CPU cores

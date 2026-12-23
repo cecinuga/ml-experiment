@@ -233,9 +233,9 @@ What that means in practice:
 
 ## Watching it train
 
-Training is watched live in **trainboard**, a small local dashboard that lives in this repository
-([training-dashboard](../training-dashboard)) and is shared with other experiments. The
-screenshots below come from the published 20,000-step run (hardware panels left out).
+Training is watched live in **MLflow** (the command is in [`docs/usage.md`](docs/usage.md)). The
+screenshots below come from the published 20,000-step run, which was recorded with the project's
+earlier dashboard, so MLflow lays the same numbers out differently.
 
 **The losses.** What the optimiser minimises, measured on training batches. Most of the gain
 comes in the first 3,000 to 5,000 steps; after that the curves keep improving slowly. The final pixel
@@ -386,12 +386,12 @@ close to the ones in the table in [What works and what does not](#what-works-and
 1. **Set up** the Python environment of this folder (PyTorch for CPU by default; a GPU works too).
    The encoder's weights are fetched from the Hugging Face hub the first time they are needed.
 2. **Check the plumbing** with the two-minute smoke configuration, which trains on procedural data
-   with random encoder weights: it fills the dashboard and proves every stage runs, and learns
+   with random encoder weights: it records a run in MLflow and proves every stage runs, and learns
    nothing useful.
 3. **Download the data** into the repository's shared `datasets/davis` folder: 60 DAVIS clips and
    600 paintings for training, then the test set (6 clips, 12 paintings) with the training material
    excluded, so no clip or painting is in both.
-4. **Open the dashboard and train the decoder** with the default configuration. Within a few hundred
+4. **Open MLflow and train the decoder** with the default configuration. Within a few hundred
    steps the validation PSNR should pass 20 dB; it reaches 25 dB around step 2,750 and 27 dB around
    step 8,500.
 5. **Stylise the test clips** at α = 0.6 with their test paintings, and run the evaluation over every

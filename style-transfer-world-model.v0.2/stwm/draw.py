@@ -1,4 +1,4 @@
-"""Pictures of the entities: each entity in its own colour over the frame, for contact sheets and the dashboard."""
+"""Pictures of the entities: each entity in its own colour over the frame, for contact sheets and MLflow."""
 
 from __future__ import annotations
 

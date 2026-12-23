@@ -1,4 +1,4 @@
-"""The semantic stage: train the generator G (and, for training only, its two critics), live on the dashboard.
+"""The semantic stage: train the generator G (and, for training only, its two critics), recorded live in MLflow.
 
 One training item, with no labels and no pairs (design doc, "How A trains"):
 
@@ -301,10 +301,6 @@ def train_semantic(cfg, decoder_ckpt: str = "checkpoints/decoder.pt", resume: st
                                   resume)
     with run:
         run.note("What this stage does", NOTE)
-        run.add_stage("latents", "Encode the images once", "Every image and kept video frame through the frozen "
-                      "encoder, at each scale, cached as float16 latents (skipped when already cached).")
-        run.add_stage("semantic", "Train G", "Rebuild, swap worlds against the critics, code recovery, temporal "
-                      "steadiness.", total_steps=sc.steps)
         define_metrics(run, cfg)
 
         src = resume if ck else decoder_ckpt

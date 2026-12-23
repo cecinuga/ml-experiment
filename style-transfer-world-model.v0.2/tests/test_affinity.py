@@ -1,6 +1,5 @@
 """The neighbour predictor: its size, its copy start, its edge errors, its training stage, its use in stylize."""
 
-import json
 
 import numpy as np
 import pytest
@@ -10,7 +9,7 @@ from conftest import blobs_clip
 from stwm.affinity import NeighbourPredictor, load_predictor
 from stwm.pipeline import STWM
 from stwm.tree import grid_edges
-from stwm_utils.testing import texture
+from stwm_utils.testing import texture, recorded_runs
 
 
 def test_size_and_copy_start():
@@ -49,9 +48,9 @@ def test_affinity_stage(affinity_ckpt):
     assert out == tmp / "ck" / "affinity.pt" and out.exists()
     P, ck = load_predictor(out)
     assert P.hidden == 16 and ck["step"] == 6 and ck["encoder_spec"] == torch.load(dec, weights_only=False)["encoder_spec"]
-    metas = [json.loads((d / "run.json").read_text()) for d in (tmp / "runs").iterdir()]
-    meta = next(m for m in metas if "affinity" in m["tags"])
-    assert meta["status"] == "done" and any(g["name"] == "Predictor beats copying" for g in meta["gates"])
+    runs = recorded_runs(f"sqlite:///{tmp / 'runs' / 'mlflow.db'}")
+    run = next(r for r in runs if "affinity" in r.data.tags["kind"])
+    assert run.info.status == "FINISHED" and "gate.Predictor beats copying" in run.data.tags
 
 
 def test_stylize_with_the_predictor(affinity_ckpt):

@@ -1,4 +1,4 @@
-"""Train one stage and watch it live in the dashboard.
+"""Train one stage and watch it live in MLflow.
 
   uv run scripts/train.py decoder                      # STWM's only training stage
   uv run scripts/train.py decoder --resume checkpoints/decoder/<run>/last.pt
@@ -6,7 +6,7 @@
   uv run scripts/train.py jepa                         # fallback: train the encoder from scratch
   uv run scripts/train.py decoder --config configs/smoke.toml --set decoder.steps=50
 
-Dashboard, in another terminal:  uv run trainboard serve --logdir runs   ->  http://localhost:6006
+To watch, in another terminal:  uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db   ->  http://localhost:5000
 """
 
 import argparse
@@ -30,7 +30,7 @@ def main() -> None:
     p.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
                    help="override a config value, e.g. --set decoder.lr=5e-4 (repeatable)")
     p.add_argument("--resume", default=None, metavar="PATH",
-                   help="continue from a last.pt checkpoint of the same stage, in the same dashboard run")
+                   help="continue from a last.pt checkpoint of the same stage, in the same MLflow run")
     p.add_argument("--decoder", default="checkpoints/decoder.pt", metavar="PATH",
                    help="dynamics only: reuse this decoder checkpoint's latent statistics, if it exists "
                         "(default: %(default)s)")

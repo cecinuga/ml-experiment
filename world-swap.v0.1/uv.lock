@@ -3502,9 +3502,11 @@ name = "stwm-utils"
 version = "0.1.0"
 source = { editable = "../utils" }
 dependencies = [
+    { name = "mlflow" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "opencv-python-headless" },
+    { name = "psutil" },
     { name = "python-dotenv" },
     { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -3515,13 +3517,14 @@ dependencies = [
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.12' and platform_python_implementation == 'PyPy') or sys_platform != 'darwin'" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
-    { name = "trainboard" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "mlflow", specifier = ">=3.19" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "opencv-python-headless", specifier = ">=4.9" },
+    { name = "psutil", specifier = ">=6.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "scikit-learn", specifier = ">=1.4" },
@@ -3529,7 +3532,6 @@ requires-dist = [
     { name = "timm", specifier = ">=1.0" },
     { name = "torch", specifier = ">=2.4" },
     { name = "torchvision", specifier = ">=0.19" },
-    { name = "trainboard", editable = "../training-dashboard/python" },
 ]
 provides-extras = ["dev"]
 
@@ -3742,19 +3744,6 @@ wheels = [
 ]
 
 [[package]]
-name = "trainboard"
-version = "0.1.0"
-source = { editable = "../training-dashboard/python" }
-
-[package.metadata]
-requires-dist = [
-    { name = "numpy", marker = "extra == 'dev'" },
-    { name = "psutil", marker = "extra == 'system'", specifier = ">=5.9" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
-]
-provides-extras = ["system", "dev"]
-
-[[package]]
 name = "truststore"
 version = "0.10.5"
 source = { registry = "https://pypi.org/simple" }
@@ -3889,7 +3878,6 @@ dependencies = [
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(python_full_version >= '3.12' and platform_python_implementation == 'PyPy') or sys_platform != 'darwin'" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
-    { name = "trainboard" },
 ]
 
 [package.optional-dependencies]
@@ -3908,7 +3896,6 @@ requires-dist = [
     { name = "stwm-utils", editable = "../utils" },
     { name = "torch", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchvision", specifier = ">=0.19", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "trainboard", editable = "../training-dashboard/python" },
 ]
 provides-extras = ["dev"]
 
