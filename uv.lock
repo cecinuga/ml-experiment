@@ -191,7 +191,6 @@ requires-dist = [
     { name = "matplotlib" },
     { name = "matplotlib-inline", specifier = ">=0.2.2" },
     { name = "numpy" },
-    { name = "thorcino", editable = "../tiny-torch" },
 ]
 
 [[package]]
@@ -411,7 +410,6 @@ wheels = [
 [[package]]
 name = "thorcino"
 version = "0.1.2"
-source = { editable = "../tiny-torch" }
 dependencies = [
     { name = "graphviz" },
     { name = "numpy" },

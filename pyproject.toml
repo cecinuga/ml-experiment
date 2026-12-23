@@ -10,6 +10,3 @@ dependencies = [
     "numpy",
     "matplotlib-inline>=0.2.2",
 ]
-
-[tool.uv.sources]
-thorcino = { path = "../tiny-torch", editable = true }
