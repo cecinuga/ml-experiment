@@ -1,5 +1,5 @@
 # Toy data, checkpoints and videos: large and regenerable. The MLflow store is outside, in ../mlruns/.
-cache/
-checkpoints/
-outputs/
-worlds/
+/cache/
+/checkpoints/
+/outputs/
+/worlds/

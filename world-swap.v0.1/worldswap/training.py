@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import copy
 import math
+import signal
+import threading
 import time
 from pathlib import Path
 
@@ -27,41 +29,12 @@ from .checkpoint import load_weights
 from .classes import STREET_NAMES
 from .config import Config
 from .data import Pack, SizeSchedule, TrainBatches, train_loader
+from .device import pick_device, pick_precision
 from .evaluate import busy_photos, inference_copy, mask_ap, preview
 from .losses import LossWeights, segmentation_loss
 from .model import Segmenter, count_parameters
 from .synthetic import toy_streets
 from .tracking import Tracker, peak_memory_gb
-
-
-def pick_device(name: str) -> torch.device:
-    if name == "auto":
-        name = "cuda" if torch.cuda.is_available() else "cpu"
-    return torch.device(name)
-
-
-def pick_precision(name: str, model: Segmenter, device: torch.device) -> torch.dtype | None:
-    """The autocast type, or None for plain float32. "auto" times three forward and backward passes with
-    each, on images large enough to show the difference: bfloat16 was 1.6 times as fast on a CPU with AMX, and is
-    only emulated on one that lacks the instructions. Takes about 3 seconds."""
-    if name not in ("auto", "bf16", "fp32"):
-        raise ValueError(f"train.precision is {name!r}, expected auto, bf16 or fp32")
-    if name != "auto":
-        return torch.bfloat16 if name == "bf16" else None
-    if device.type == "cuda":
-        return torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else None
-    if device.type != "cpu":
-        return None
-    probe, x = copy.deepcopy(model).train(), torch.rand(8, 3, 320, 320).contiguous(memory_format=torch.channels_last)
-    best = {}
-    for _ in range(4):                          # the first round warms the allocator and the kernels up
-        for dtype in (None, torch.bfloat16):
-            start = time.perf_counter()
-            with torch.autocast("cpu", torch.bfloat16, enabled=dtype is not None):
-                raw = probe(x)
-            (raw.scores.float().mean() + raw.boxes.float().mean() + raw.coefs.float().mean() + raw.protos.float().mean()).backward()
-            best[dtype] = min(best.get(dtype, math.inf), time.perf_counter() - start)
-    return torch.bfloat16 if best[torch.bfloat16] < .95 * best[None] else None
 
 
 def make_optimizer(model: Segmenter, lr: float, weight_decay: float) -> torch.optim.AdamW:
@@ -124,6 +97,25 @@ class Step:
         return logs | {"grad_norm": norm}
 
 
+class FinishStep:
+    """While active, Ctrl-C (or a polite `kill`) only sets `asked`: the step under way ends first, so that what is
+    saved is the exact state after a whole number of steps. A second Ctrl-C stops at once."""
+
+    def __enter__(self) -> "FinishStep":
+        self.asked = False
+        self._before = {s: signal.signal(s, self._ask) for s in (signal.SIGINT, signal.SIGTERM)} if threading.current_thread() is threading.main_thread() else {}
+        return self
+
+    def _ask(self, *_) -> None:
+        if self.asked:
+            raise KeyboardInterrupt
+        self.asked = True
+
+    def __exit__(self, *_) -> None:
+        for number, handler in self._before.items():
+            signal.signal(number, handler)
+
+
 def open_packs(cfg: Config) -> tuple[Pack, Pack]:
     if cfg.data.synthetic:
         return toy_streets(Path("cache/toy/train"), 64, seed=1), toy_streets(Path("cache/toy/val"), 16, seed=2)
@@ -160,7 +152,7 @@ def train(cfg: Config, resume: Path | None = None) -> dict[str, float]:
     model = Segmenter(len(pack.names), cfg.model.width, cfg.model.class_width)
     note = load_weights(model, cfg.model.init, pack.names) if cfg.model.init and not resume else ""
     model = model.to(device, memory_format=torch.channels_last)
-    dtype = pick_precision(t.precision, model, device)
+    dtype = pick_precision(t.precision, model, device, (8, 3, 320, 320), training=True)
     optimizer, average = make_optimizer(model, t.lr, t.weight_decay), Average(model, t.ema)
     start, best, run_id = 0, -1., None
     if resume:
@@ -186,11 +178,22 @@ def train(cfg: Config, resume: Path | None = None) -> dict[str, float]:
         def save_last(step: int) -> None:
             save("last.pt", step, model=model.state_dict(), optimizer=optimizer.state_dict(), rng=torch.get_rng_state())
 
+        def evaluate(step: int) -> dict[str, float]:
+            nonlocal best
+            scores = mask_ap(average.model, val, cfg.eval.size, cfg.eval.batch, cfg.eval.confidence, device, dtype)
+            tracker.metrics(step, {f"val/{k}": v for k, v in scores.items()})
+            tracker.image("val_labels_above_model_below", preview(average.model, val, shown, cfg.eval.size, device, dtype), step)
+            tracker.flush()
+            print(f"step {step}/{t.steps}  mask AP {scores['ap']:.3f}  AP50 {scores['ap50']:.3f}", flush=True)
+            if scores["ap"] > best:
+                best = scores["ap"]
+                save("best.pt", step)
+            return scores
+
         batches = train_loader(data, start * t.accumulate, workers, pin=device.type == "cuda")
-        scores: dict[str, float] = {}
+        scores = evaluate(0) if note else {}        # what the starting weights already know: the number to beat
         window, waited, began = [], 0., time.perf_counter()
-        step = start
-        try:
+        with FinishStep() as stop:
             for step in range(start, t.steps):
                 asked = time.perf_counter()
                 group = [next(batches) for _ in range(t.accumulate)]
@@ -210,22 +213,15 @@ def train(cfg: Config, resume: Path | None = None) -> dict[str, float]:
                     tracker.metrics(done, logs)
                     print(f"step {done}/{t.steps}  loss {logs['train/loss']:.3f}  {logs['speed/images_per_s']:.1f} images/s", flush=True)
                 if done % t.eval_every == 0 or done == t.steps:
-                    scores = mask_ap(average.model, val, cfg.eval.size, cfg.eval.batch, cfg.eval.confidence, device, dtype)
-                    tracker.metrics(done, {f"val/{k}": v for k, v in scores.items()})
-                    tracker.image("val_labels_above_model_below", preview(average.model, val, shown, cfg.eval.size, device, dtype), done)
-                    tracker.flush()
-                    print(f"step {done}/{t.steps}  mask AP {scores['ap']:.3f}  AP50 {scores['ap50']:.3f}", flush=True)
-                    if scores["ap"] > best:
-                        best = scores["ap"]
-                        save("best.pt", done)
+                    scores = evaluate(done)
                 if done % t.ckpt_every == 0 or done == t.steps:
                     save_last(done)
                 if done % t.log_every == 0 or done % t.eval_every == 0:
                     window, waited, began = [], 0., time.perf_counter()         # evaluation is not training time
-        except KeyboardInterrupt:
-            save_last(step)
-            print(f"stopped at step {step}; continue with --resume {folder / 'last.pt'}")
-            raise
+                if stop.asked:
+                    save_last(done)
+                    print(f"stopped after step {done}; continue with --resume {folder / 'last.pt'}", flush=True)
+                    raise KeyboardInterrupt
         tracker.file(folder / "best.pt", "checkpoints")
         if cfg.track.log_model:
             state = torch.load(folder / "best.pt", map_location="cpu", weights_only=True)
