@@ -1,0 +1,27 @@
+# The published run: SF-InstUNet on the drawn scenes, one training domain, scored in four unseen ones.
+# Every key and its default is in sfunet/config.py; override anything with --set key=value.
+
+[run]
+seed = 0
+threads = 1                # one core per run, one process per seed. A single run is 2.5 times faster with 0 = all cores
+
+[model]
+kind = "sf"                # "plain" = the baseline
+widths = [16, 32, 64, 128]
+
+[data]
+batch = 16                 # scenes per step, two views each
+style_aug = true           # what does most of the work (README, Results)
+unknown = false
+
+[train]
+steps = 800
+lr = 2e-3
+
+[eval]
+every = 200
+images = 128
+
+[mlflow]
+experiment = "domain-generalizable-segmentation.v0.1"
+log_every = 10

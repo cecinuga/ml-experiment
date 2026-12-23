@@ -35,6 +35,7 @@ is a folder that changes one idea; what the versions share lives once, in `utils
 |---|---|
 | `utils/` | the package `stwm_utils` (encoders, decoder, transport, optical flow, data, metrics, training, benchmark) and, in `scripts/`, the dataset downloaders |
 | `style-transfer-world-model.v0.N/` | one version: its pipeline (`stwm/`), configs, command-line scripts, tests, a README written as an article, and `docs/usage.md` with every command |
+| `domain-generalizable-segmentation.v0.1/` | a separate line of work: instance segmentation trained in one visual domain and used in others. Same layout as a version; it records its runs in MLflow (`mlruns/` at the root, git-ignored) instead of `trainboard`, and trains on labels, which its drawn scenes provide |
 | `training-dashboard/` | `trainboard`, the training logger and web dashboard that every version uses |
 | `datasets/` | all the data, shared by every version and git-ignored except for its READMEs |
 | `tools/` | repository tooling: `check_guidelines.py` checks the facts behind sections 5 and 6 |
