@@ -156,9 +156,10 @@ steps, at a mask AP of 0.004, so it says only that zero is far away.
 | place and relight | 1.2 ms | 3.5 ms |
 | **whole frame** | **35.1 ms** | 42.9 ms |
 
-That is 28 frames per second. The video was filmed from high above, a view that COCO does not have, and it shows: people
-and bicycles are replaced well, the car is taken for a barrel in its first half second and stays a bush, and once a
-painted line is taken for a lamp.
+That is 28 frames per second. The video was filmed from high above, a view that COCO does not have, and it shows. People
+and bicycles become bears, as they should. The car is taken for a barrel in its first half second and stays a bush. And
+three things are replaced that should not be: a painted line becomes a tree for the last 6 seconds, another one a rock
+for 2.7 seconds, and a shoe a small rock for less than a second.
 
 **Sure enough to replace?** The network answers with the overlap it expects. A car may say 0.8; a pole four pixels wide,
 where one pixel of error halves the overlap, says 0.3 at its best. One threshold for all therefore silences exactly the
