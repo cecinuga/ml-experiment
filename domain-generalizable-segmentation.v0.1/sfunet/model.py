@@ -171,7 +171,7 @@ class ASPP(nn.Module):
 
 
 class SFInstUNet(nn.Module):
-    """The network. Fully convolutional: any H and W that 2^(levels - 1) divides.
+    """The network. Fully convolutional: any H and W from 8 px up.
 
     n_classes: semantic classes, background included (class 0).
     widths: channels per level, four levels.

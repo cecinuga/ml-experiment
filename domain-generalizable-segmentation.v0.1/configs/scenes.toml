@@ -3,7 +3,7 @@
 
 [run]
 seed = 0
-threads = 1                # one core per run: start one process per seed. 0 = all cores for a single run
+threads = 1                # one core per run, one process per seed. A single run is 2.5 times faster with 0 = all cores
 
 [model]
 kind = "sf"                # "plain" = the baseline

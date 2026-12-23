@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT.parent / "utils"))
 os.environ["MLFLOW_DISABLE_TELEMETRY"] = "true"         # tests never reach the network
 os.environ.pop("MLFLOW_TRACKING_URI", None)             # nor a server that this machine is set up for
 
-# as the training config does: on these small images more threads mostly wait for each other
+# as the training config does: beside other work, threads that wait for a core made this suite several times slower
 torch.set_num_threads(1)
 
 
