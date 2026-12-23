@@ -1,0 +1,5 @@
+# Checkpoints and MLflow stores: large and regenerable. The default MLflow store is ../mlruns, which ignores itself.
+checkpoints/
+mlruns/
+mlartifacts/
+*.db

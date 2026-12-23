@@ -1,0 +1,35 @@
+[project]
+name = "domain-generalizable-segmentation"
+version = "0.1.0"
+description = "SF-InstUNet v0.1: attention-free instance segmentation trained in one visual domain and used in others"
+readme = "README.md"
+# Its own project, not part of the repo-root one (which pins Python >= 3.14 and a local path dependency).
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.4",
+    "torchvision>=0.19",          # not used here: stwm-utils needs it, and only a direct dependency gets the CPU wheel
+    "numpy>=1.26",
+    "scipy>=1.11",                # exact distance transforms (training targets), Gaussian blur (drawn scenes)
+    "mlflow>=3.0",                # records every training run, and shows it live (`mlflow ui`)
+    "stwm-utils",                 # the config loader and the picture grid every version shares, ../utils
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+stwm-utils = { path = "../utils", editable = true }
+# CPU-only PyTorch wheels: no multi-GB CUDA download on a machine without an NVIDIA GPU.
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,22 @@
+# A few seconds end to end: every loss, score, picture and file reaches MLflow. It learns nothing useful.
+
+[run]
+name = "smoke"
+ckpt_dir = "checkpoints/smoke"
+
+[model]
+widths = [8, 8, 16, 16]
+
+[data]
+batch = 4
+
+[train]
+steps = 6
+
+[eval]
+every = 3
+images = 8
+
+[mlflow]
+experiment = "domain-generalizable-segmentation.v0.1-smoke"     # apart from the real runs
+log_every = 2
