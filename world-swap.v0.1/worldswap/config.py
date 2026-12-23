@@ -45,10 +45,12 @@ class TrainCfg:
     sizes: list[int] = field(default_factory=lambda: [224, 320, 416])       # image side, small to large
     shares: list[float] = field(default_factory=lambda: [0.4, 0.3, 0.3])    # share of the steps at each size
     lr: float = 2e-3
+    body_lr: float = 1.0        # rate of everything but the last class layers, as a share of lr; lower it with model.init
     weight_decay: float = 0.01  # convolution weights only
     warmup: int = 500
     grad_clip: float = 10.0
     freeze: float = 0.0         # share of the steps during which the backbone stays as `model.init` left it
+    keep_norms: bool = False    # batch norms keep the statistics of `model.init` instead of measuring each batch
     plain_tail: float = 0.1     # last share of the steps, trained on single photos instead of mosaics
     ema: float = 0.9998         # moving average of the weights: what is evaluated and kept
     precision: str = "auto"     # "auto" (whichever of the two is faster here), "bf16" or "fp32"

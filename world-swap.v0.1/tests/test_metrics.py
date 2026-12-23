@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from worldswap.evaluate import busy_photos, contact_sheet, mask_ap
+from worldswap.evaluate import busy_photos, contact_sheet, score, summary
 from worldswap.metrics import MaskAP, average_precision, match
 from worldswap.model import Segmenter
 from worldswap.postprocess import Detections, crop_masks, detect, suppress, to_instances
@@ -20,11 +20,11 @@ def square(x0: int, width: int = 4) -> np.ndarray:
     return m
 
 
-def score(masks, labels, scores, true_masks, true_labels, checked=(True, True), excused=None):
+def collect(masks, labels, scores, true_masks, true_labels, checked=(True, True), excused=None):
     ap = MaskAP(2)
     ap.add(np.array(masks).reshape(-1, 10, 10).astype(bool), np.array(labels, int), np.array(scores), np.array(true_masks).reshape(-1, 10, 10).astype(bool),
            np.array(true_labels, int), np.array(checked), np.zeros(len(labels), bool) if excused is None else np.array(excused))
-    return ap.result()
+    return ap
 
 
 def test_average_precision_by_hand():
@@ -40,19 +40,29 @@ def test_an_object_is_found_only_once():
 
 
 def test_a_shifted_mask_counts_up_to_its_overlap():
-    ap, ap50 = score([square(1)], [0], [.9], [square(0)], [0])          # IoU 12 / 20 = 0.6: right at 0.50, 0.55 and 0.60
+    ap, ap50 = collect([square(1)], [0], [.9], [square(0)], [0]).result()          # IoU 12 / 20 = 0.6: right at 0.50, 0.55 and 0.60
     assert ap50[0] == 1 and ap[0] == pytest.approx(.3) and np.isnan(ap[1])
 
 
 def test_unsearched_classes_and_crowds_are_no_mistakes():
     wrong_first = dict(masks=[square(5), square(0)], labels=[0, 0], scores=[.9, .8], true_masks=[square(0)], true_labels=[0])
-    assert score(**wrong_first)[1][0] == pytest.approx(.5)
-    assert score(**wrong_first, checked=(False, True))[1][0] == 1
-    assert score(**wrong_first, excused=[True, False])[1][0] == 1
+    assert collect(**wrong_first).result()[1][0] == pytest.approx(.5)
+    assert collect(**wrong_first, checked=(False, True)).result()[1][0] == 1
+    assert collect(**wrong_first, excused=[True, False]).result()[1][0] == 1
 
 
 def test_missed_objects_give_zero_not_nothing():
-    assert score(NOBODY, [], [], [square(0)], [1])[1][1] == 0
+    assert collect(NOBODY, [], [], [square(0)], [1]).result()[1][1] == 0
+
+
+def test_the_start_score_balances_missed_and_made_up():
+    """Right at 0.9 and 0.3, wrong at 0.2 and 0.15: believing from 0.3 on finds everything and invents nothing."""
+    found = collect([square(0), square(5), square(1), square(6)], [0] * 4, [.9, .3, .2, .15], [square(0), square(5)], [0, 0])
+    assert found.start_scores().tolist() == [.3, .4]                    # and the default for a class nobody saw
+    # finding one more thing does not pay for two made up, though F1 would take it
+    unsure = collect([square(0), square(3), square(4), square(6)], [0] * 4, [.35, .3, .25, .2], [square(0), square(6)], [0, 0])
+    assert unsure.start_scores()[0] == .35
+    assert collect([square(0)], [0], [.03], [square(0)], [0]).start_scores()[0] == .15
 
 
 def test_suppression_keeps_one_box_per_thing():
@@ -86,7 +96,7 @@ def test_detect_respects_the_least_score_and_the_limit():
 def test_scoring_a_model_leaves_it_alone(toy_pack):
     model = Segmenter(len(toy_pack.names), width=.125, class_width=16).train()
     before = {k: v.clone() for k, v in model.state_dict().items()}
-    scores = mask_ap(model, toy_pack, 96, 4, .01, torch.device("cpu"), None)
+    scores = summary(score(model, toy_pack, 96, 4, .01, torch.device("cpu"), None), toy_pack.names)
     assert model.training and all(torch.equal(v, before[k]) for k, v in model.state_dict().items())
     assert 0 <= scores["ap"] <= scores["ap50"] <= 1 and "ap50/car" in scores and "ap50/bus" not in scores
 

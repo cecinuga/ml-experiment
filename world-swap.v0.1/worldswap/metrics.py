@@ -12,6 +12,7 @@ import numpy as np
 
 THRESHOLDS = np.linspace(.5, .95, 10)
 RECALLS = np.linspace(0, 1, 101)
+START_RANGE = (.15, .4)     # a class with ten validation objects can "prefer" 0.04 or 0.79 by luck
 
 
 def match(iou: np.ndarray) -> np.ndarray:
@@ -65,6 +66,26 @@ class MaskAP:
             for t, row in enumerate(hits):
                 table[c, t] = average_precision(row[row >= 0], count)
         return table.mean(1), table[:, 0]
+
+
+    def start_scores(self) -> np.ndarray:
+        """(C,) the score above which detections of a class are worth believing: the one with the best F0.5 at IoU
+        0.5, kept in START_RANGE. F0.5 counts a thing made up as four things missed: in a video, a tree growing out of
+        a painted line is worse than a lamp that stays a lamp.
+
+        Classes need different ones. The network learns to answer with the overlap it expects, so a car may say 0.8,
+        and a pole four pixels wide, where one pixel of error halves the overlap, says 0.3 at its best."""
+        best = np.full(len(self.objects), START_RANGE[1])
+        for c, count in enumerate(self.objects):
+            if not count or not self.scores[c]:
+                continue
+            scores, hits = np.concatenate(self.scores[c]), np.concatenate(self.hits[c], 1)[0]
+            order = np.argsort(-scores, kind="stable")
+            order = order[hits[order] >= 0]
+            right = np.cumsum(hits[order])
+            if len(right) and right[-1]:
+                best[c] = scores[order][np.argmax(right / (np.arange(1, len(right) + 1) + count / 4))]
+        return best.clip(*START_RANGE)
 
 
 def average_precision(hits: np.ndarray, objects: int) -> float:

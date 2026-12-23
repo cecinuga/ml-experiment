@@ -81,3 +81,13 @@ def load_segmenter(path: str | Path) -> tuple[Segmenter, tuple[str, ...]]:
     model = Segmenter(**state["args"])
     model.load_state_dict(state["weights"])
     return model.eval(), tuple(state["names"])
+
+
+def load_start_scores(path: str | Path) -> dict[str, float]:
+    """{class: score from which a detection may start an object of the video}, measured on the validation photos; empty
+    for weights that were never scored (`metrics.MaskAP.start_scores`)."""
+    try:
+        state = torch.load(path, map_location="cpu", weights_only=True)
+    except pickle.UnpicklingError:                      # published weights
+        return {}
+    return dict(zip(state["names"], state["start_scores"])) if "start_scores" in state else {}

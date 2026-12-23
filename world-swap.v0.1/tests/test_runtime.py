@@ -100,6 +100,30 @@ def test_a_shaking_box_does_not_shake_the_sprite(world):
     assert len({t.id for t in swap.objects.tracks}) == 1 and steps < .3             # the boxes moved by 1.6 px per frame
 
 
+def test_nothing_is_erased_without_being_replaced(world):
+    """An object too unsure to be shown must stay in the picture: here a "car" that is a manhole."""
+    swap, background = WorldSwap(world, STREET_NAMES), scene()
+    for _ in range(5):
+        frame, instance = with_object(background, 160)
+        instance.score = .3
+        assert np.array_equal(swap(frame, [instance]), frame)
+    instance.score = .6
+    assert not np.array_equal(swap(frame, [instance]), frame)
+
+
+def test_unsure_classes_are_shown_after_a_few_frames(world):
+    """A pole says 0.15 at its best. With its own start score it is replaced from the third time it is seen, and a single
+    false alarm never is."""
+    swap, (frame, instance) = WorldSwap(world, STREET_NAMES, start_scores={"pole": .12}), with_object(scene(), 160, 8, name="pole")
+    instance.score = .15
+    changed = [not np.array_equal(swap(frame, [instance] if k != 1 else []), frame) for k in range(6)]
+    assert changed == [False, False, False, True, True, True]           # seen in frames 0, 2 and 3
+    instance.score = .06                                                # enough to go on, not to start
+    swap(frame, [instance])
+    assert swap.objects.shown[0].missed == 0
+    assert WorldSwap(world, STREET_NAMES).objects.update([instance], H, W) == ([], [])
+
+
 def test_a_missed_detection_does_not_blink(world):
     swap, background = WorldSwap(world, STREET_NAMES), scene()
     for k in range(20):

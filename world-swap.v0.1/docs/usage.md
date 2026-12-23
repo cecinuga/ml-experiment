@@ -17,14 +17,14 @@ uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db  # look at th
 
 uv run scripts/get_street_data.py --train 12000 --val 1000          # 2.9 GB, minutes (docs/dataset.md)
 curl -L --create-dirs -o checkpoints/yolov8n-seg.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n-seg.pt
-uv run scripts/train.py --config configs/street-finetune.toml       # from published weights: about 20 minutes on 4 cores
+uv run scripts/train.py --config configs/street-finetune.toml       # from published weights: 24 minutes on 4 cores
 
 uv run scripts/build_world.py configs/worlds/forest.toml            # the forest: worlds/forest.npz and a picture of it
-uv run scripts/swap_video.py street.mp4 --weights checkpoints/street-finetune/best.pt --side-by-side
+uv run scripts/swap_video.py street.mp4 --side-by-side
 ```
 
 The published weights are AGPL-3.0 (see "Licences" in the README). To avoid them, train `configs/street.toml` instead,
-which starts from random weights and takes hours.
+which starts from random weights, takes hours, and has not been run to the end yet.
 
 Every script prints its options with `--help`. The sections below are the same options, with notes.
 
@@ -78,9 +78,9 @@ uv run scripts/show_data.py --class "street lamp"               # 12 photos that
 ```bash
 uv run scripts/train.py --config configs/smoke.toml             # does everything run?
 uv run scripts/train.py --config configs/overfit.toml           # can it learn eight photos by heart? (two minutes)
-uv run scripts/train.py --config configs/street-finetune.toml   # from published COCO weights
-uv run scripts/train.py --config configs/street.toml            # from random weights, the long one
-uv run scripts/train.py --resume checkpoints/street/last.pt     # go on after a stop, in the same MLflow run
+uv run scripts/train.py --config configs/street-finetune.toml   # the real one, from published COCO weights
+uv run scripts/train.py --config configs/street.toml            # from random weights: hours, and nobody has run it to the end yet
+uv run scripts/train.py --resume checkpoints/street-finetune/last.pt     # go on after a stop, in the same MLflow run
 ```
 
 | Option | Default | What it does |
@@ -118,10 +118,12 @@ The settings, all in [`worldswap/config.py`](../worldswap/config.py):
 | `train.accumulate` | `1` | batches per optimizer step: a larger effective batch in the same memory |
 | `train.sizes`, `train.shares` | `[224, 320, 416]`, `[0.4, 0.3, 0.3]` | image side over the run, and the share of the steps at each |
 | `train.lr`, `train.weight_decay` | `2e-3`, `0.01` | AdamW, with a cosine schedule |
+| `train.body_lr` | `1` | learning rate of everything but the last class layers, as a share of `train.lr`. With `model.init`, use about 0.03 |
+| `train.keep_norms` | `false` | batch norms keep the statistics of `model.init` instead of measuring each batch |
 | `train.warmup`, `train.grad_clip` | `500`, `10` | steps of linear warm-up; largest gradient norm |
 | `train.freeze` | `0` | share of the steps during which the backbone stays as `model.init` left it |
 | `train.plain_tail` | `0.1` | last share of the steps on single photos instead of mosaics |
-| `train.ema` | `0.9998` | moving average of the weights |
+| `train.ema` | `0.9998` | moving average of the weights: over the last ninth of the steps so far, and never more than 1 / (1 - ema) steps |
 | `train.precision` | `auto` | `bf16`, `fp32`, or whichever of the two is faster here |
 | `train.log_every`, `eval_every`, `ckpt_every` | `10`, `1000`, `500` | in steps |
 | `loss.box`, `cls`, `dfl`, `mask` | `7.5`, `0.5`, `1.5`, `7.5` | weights of the four losses |
@@ -159,9 +161,9 @@ How to read it:
 
 - `train/loss` never goes near zero: mosaics are hard and many objects are hidden. Its *slope* matters. It jumps when
   the image size changes and when mosaics end; look at `train/image_side` before you worry.
-- `val/ap` is the score that counts. A run from published weights has a point at step 0: that is the number to beat. It
-  first goes *down* while the network makes room for the new classes, and comes back as the learning rate falls.
-- `val/ap50/street lamp` moving while `val/ap50/car` falls means the learning rate is too high.
+- `val/ap` is the score that counts. A run from published weights has a point at step 0: that is the number to beat.
+- **Loss down and `val/ap` down together** means the starting weights are being forgotten faster than the new classes
+  are learned. Lower `train.body_lr`, not `train.lr`. This page is how that was found here (README, "What did not work").
 - `speed/waiting_for_data` near 0.1 is normal on a CPU. With a GPU, raise `data.workers` when it is above that.
 - To compare runs, tick them in the list and press Compare.
 
@@ -193,7 +195,12 @@ uv run scripts/evaluate.py checkpoints/yolov8n-seg.pt           # the published 
 | `--size PX` | `416` | long side of the photos; small lamps need more |
 | `--batch N` | `16` | photos at a time |
 | `--confidence X` | `0.01` | least score of a detection |
+| `--store` | off | keep the start scores measured here in the checkpoint, for `swap_video.py` |
 | `--picture FILE` | none | draw eight photos, labels above and detections below |
+
+The last column, *start score*, is the score from which a detection of that class may start an object of a video. The
+training stores the ones it measures at `eval.size`; `--size 640 --store` replaces them with those of the size that the
+video uses, which is worth the 40 seconds.
 
 ## Worlds: `build_world.py`
 
@@ -217,7 +224,7 @@ That is all the world map looks at to decide who replaces whom.
 ## Swapping a video: `swap_video.py`
 
 ```bash
-uv run scripts/swap_video.py street.mp4 --weights checkpoints/street-finetune/best.pt
+uv run scripts/swap_video.py street.mp4
 uv run scripts/swap_video.py street.mp4 --world worlds/savanna.npz --side-by-side
 uv run scripts/swap_video.py drive.mp4 --moving-camera --swap car=rock --swap "street lamp=tree"
 ```
@@ -225,12 +232,12 @@ uv run scripts/swap_video.py drive.mp4 --moving-camera --swap car=rock --swap "s
 | Option | Default | What it does |
 |---|---|---|
 | `video` | | input video |
-| `--weights FILE` | `checkpoints/street/best.pt` | the segmenter; a published `yolov8n-seg.pt` works too, without lamps, poles, signs and bins |
+| `--weights FILE` | `checkpoints/street-finetune/best.pt` | the segmenter; a published `yolov8n-seg.pt` works too, without lamps, poles, signs and bins |
 | `--world FILE` | `worlds/forest.npz` | the reference world |
 | `--swap CLASS=CONCEPT` | by role | decide one pair by hand (repeatable) |
 | `--moving-camera` | off | follow the camera: hand-held or driving videos |
 | `--tint X` | `0` | 0-1: move the whole picture towards the light of the world |
-| `--confidence X` | `0.15` | least score of an object. Lower finds more lamps, and more things that are not there |
+| `--start-score CLASS=X` | measured in training | score from which a detection may start an object of that class; `X` alone sets all classes (repeatable). Lower finds more lamps, and more things that are not there |
 | `--size PX` | `640` | long side of the frame the segmenter sees; smaller is faster, and loses small things |
 | `--out FILE` | `outputs/<video>-<world>.mp4` | the video to write |
 | `--side-by-side` | off | the original on the left |
@@ -239,12 +246,14 @@ uv run scripts/swap_video.py drive.mp4 --moving-camera --swap car=rock --swap "s
 It prints the time of each stage. In a program of your own, call the two objects it uses:
 
 ```python
-from worldswap.segment import VideoSegmenter
+from worldswap.checkpoint import load_start_scores
 from worldswap.runtime import WorldSwap
+from worldswap.segment import VideoSegmenter
 from worldswap.sprites import load_world
 
-segment = VideoSegmenter("checkpoints/street-finetune/best.pt")
-swap = WorldSwap(load_world("worlds/forest.npz"), segment.names, fps=30)
+weights = "checkpoints/street-finetune/best.pt"
+segment = VideoSegmenter(weights)
+swap = WorldSwap(load_world("worlds/forest.npz"), segment.names, fps=30, start_scores=load_start_scores(weights))
 new_frame = swap(frame, segment(frame))             # uint8 BGR, one call per frame, in order
 ```
 

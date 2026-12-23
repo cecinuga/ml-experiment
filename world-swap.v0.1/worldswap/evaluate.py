@@ -36,20 +36,25 @@ def _excused(d: Detections, ignore: np.ndarray) -> np.ndarray:
     return out
 
 
-def mask_ap(model: Segmenter, pack: Pack, size: int, batch: int, confidence: float, device: torch.device,
-            dtype: torch.dtype | None) -> dict[str, float]:
-    """{"ap": mean over classes, "ap50": the same at IoU 0.5, "ap50/<class>": ...}, see `metrics.py`."""
-    model, score = inference_copy(model), MaskAP(len(pack.names))
+def score(model: Segmenter, pack: Pack, size: int, batch: int, confidence: float, device: torch.device,
+          dtype: torch.dtype | None) -> MaskAP:
+    """Run the model on every photo and compare its masks with the labels."""
+    model, result = inference_copy(model), MaskAP(len(pack.names))
     for b in eval_batches(pack, size, batch):
         photo, labels, slots = b.photo.numpy(), b.labels.numpy(), b.slot.numpy()
         for n, d in enumerate(_run(model, b, device, dtype, confidence=confidence, per_class=True)):
             mine = photo == n
             true = b.maps[n].numpy()[None] == slots[mine][:, None, None]
             ignore = b.ignore[b.ignore[:, 0] == n, 1:].numpy()
-            score.add(crop_masks(d), d.labels, d.scores, true, labels[mine], b.checked[n, 0].numpy(), _excused(d, ignore))
-    ap, ap50 = score.result()
+            result.add(crop_masks(d), d.labels, d.scores, true, labels[mine], b.checked[n, 0].numpy(), _excused(d, ignore))
+    return result
+
+
+def summary(result: MaskAP, names: tuple[str, ...]) -> dict[str, float]:
+    """{"ap": mean over classes, "ap50": the same at IoU 0.5, "ap50/<class>": ...}, see `metrics.py`."""
+    ap, ap50 = result.result()
     out = {"ap": float(np.nanmean(ap)), "ap50": float(np.nanmean(ap50))}
-    return out | {f"ap50/{name}": float(v) for name, v in zip(pack.names, ap50) if np.isfinite(v)}
+    return out | {f"ap50/{name}": float(v) for name, v in zip(names, ap50) if np.isfinite(v)}
 
 
 def busy_photos(pack: Pack, count: int) -> np.ndarray:

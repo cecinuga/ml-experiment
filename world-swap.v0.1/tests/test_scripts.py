@@ -16,6 +16,7 @@ import pytest
 import torch
 from stwm_utils.config import load_config
 
+from worldswap.checkpoint import load_start_scores
 from worldswap.classes import STREET_NAMES
 from worldswap.config import Config
 from worldswap.model import Segmenter
@@ -88,6 +89,10 @@ def test_show_data(call, toy_pack, tmp_path):
 def test_evaluate(call, toy_pack, weights, tmp_path):
     out = call("evaluate", weights, "--data", toy_pack.path.parent, "--size", 96, "--picture", "found.jpg")
     assert "12 photos at 96 px" in out and "street lamp" in out and (tmp_path / "found.jpg").exists()
+    assert load_start_scores(weights) == {}
+    call("evaluate", weights, "--data", toy_pack.path.parent, "--size", 96, "--store")
+    start = load_start_scores(weights)
+    assert set(start) == set(STREET_NAMES) and all(.15 <= v <= .4 for v in start.values())
 
 
 def test_build_a_world_and_swap_a_video(call, weights, tmp_path):
@@ -119,12 +124,14 @@ photo = "forest.png"
     for _ in range(6):
         writer.write(image)
     writer.release()
-    out = call("swap_video", "toy.mp4", "--weights", weights, "--world", "worlds/tiny.npz", "--size", 160, "--side-by-side", "--swap", "car=tree", "--confidence", 0)
+    out = call("swap_video", "toy.mp4", "--weights", weights, "--world", "worlds/tiny.npz", "--size", 160, "--side-by-side", "--swap", "car=tree", "--start-score", 0, "--start-score", "street lamp=0.2")
     assert "6 frames in outputs/toy-tiny.mp4" in out and "whole frame" in out
     result = cv2.VideoCapture("outputs/toy-tiny.mp4")
     assert result.get(cv2.CAP_PROP_FRAME_COUNT) == 6 and result.get(cv2.CAP_PROP_FRAME_WIDTH) == 640
     with pytest.raises(SystemExit):
         call("swap_video", "toy.mp4", "--weights", weights, "--world", "worlds/tiny.npz", "--swap", "car=dragon")
+    with pytest.raises(SystemExit):
+        call("swap_video", "toy.mp4", "--weights", weights, "--world", "worlds/tiny.npz", "--start-score", "dragon=0.3")
 
 
 def test_the_benchmark_measures_a_row(call):

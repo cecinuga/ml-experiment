@@ -28,10 +28,10 @@ def load_any(path: Path) -> tuple[Segmenter, tuple[str, ...]]:
 
 
 class VideoSegmenter:
-    """size: long side of the picture the network sees, px. confidence: least score; keep it low, the tracker asks
-    more of an object before it starts to follow it."""
+    """size: long side of the picture the network sees, px. confidence: least score; keep it low, the tracker decides
+    with the scores of several frames, and with a threshold per class."""
 
-    def __init__(self, weights: Path, size: int = 640, confidence: float = .15, device: str = "auto"):
+    def __init__(self, weights: Path, size: int = 640, confidence: float = .06, device: str = "auto"):
         model, self.names = load_any(weights)
         self.device, self.size, self.confidence = pick_device(device), size, confidence
         self.model = inference_copy(model).to(self.device, memory_format=torch.channels_last)

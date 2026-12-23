@@ -1,4 +1,6 @@
-# Toy data, checkpoints and videos: large and regenerable. The MLflow store is outside, in ../mlruns/.
+# Toy data, checkpoints and videos: large and regenerable. The MLflow store is outside, in ../mlruns/;
+# MLflow puts a ./mlruns here only when `track.uri` names another local database.
+/mlruns/
 /cache/
 /checkpoints/
 /outputs/

@@ -30,23 +30,32 @@ from .classes import STREET_NAMES
 from .config import Config
 from .data import Pack, SizeSchedule, TrainBatches, train_loader
 from .device import pick_device, pick_precision
-from .evaluate import busy_photos, inference_copy, mask_ap, preview
+from .evaluate import busy_photos, inference_copy, preview, score, summary
 from .losses import LossWeights, segmentation_loss
 from .model import Segmenter, count_parameters
 from .synthetic import toy_streets
 from .tracking import Tracker, peak_memory_gb
 
 
-def make_optimizer(model: Segmenter, lr: float, weight_decay: float) -> torch.optim.AdamW:
-    """AdamW; only convolution weights decay, not the biases nor the batch norms' scales."""
-    kernels = [p for p in model.parameters() if p.ndim > 1]
-    rest = [p for p in model.parameters() if p.ndim <= 1]
-    return torch.optim.AdamW([dict(params=kernels, weight_decay=weight_decay), dict(params=rest, weight_decay=0.)], lr=lr, fused=True)
+def make_optimizer(model: Segmenter, lr: float, weight_decay: float, body_lr: float = 1.) -> torch.optim.AdamW:
+    """AdamW; only convolution weights decay, not the biases nor the batch norms' scales. body_lr: rate of everything
+    but the last class layers, as a share of `lr`.
+
+    Adam moves every weight by about the learning rate per step, however small its gradient is. A rate that lets the
+    outputs of new classes grow in a few hundred steps shakes the weights that came with a checkpoint apart: with one
+    rate of 3e-4 for all, the mask AP of the published weights fell from 0.167 to 0.12 in 240 steps."""
+    last = {id(p) for branch in model.cls for p in branch[-1].parameters()}
+    groups = []
+    for scale, mine in ((1., True), (body_lr, False)):
+        for decay, kernel in ((weight_decay, True), (0., False)):
+            chosen = [p for p in model.parameters() if (id(p) in last) == mine and (p.ndim > 1) == kernel]
+            groups.append(dict(params=chosen, weight_decay=decay, scale=scale))
+    return torch.optim.AdamW(groups, lr=lr, fused=True)
 
 
 class Average:
     """Exponential moving average of weights and batch-norm statistics: the model that is evaluated and kept.
-    The decay rises from 0 to its final value over the first updates, so the random start is soon forgotten."""
+    It reaches back over the last ninth of the steps done so far, whatever the length of the run, until `decay` caps it."""
 
     def __init__(self, model: Segmenter, decay: float):
         self.model, self.decay = copy.deepcopy(model).eval().requires_grad_(False), decay
@@ -54,15 +63,17 @@ class Average:
 
     @torch.no_grad()
     def update(self, step: int) -> None:
-        torch._foreach_lerp_(*self._pairs, 1 - self.decay * (1 - math.exp(-(step + 1) / 2000)))
+        torch._foreach_lerp_(*self._pairs, 1 - min(self.decay, (1 + step) / (10 + step)))
 
 
 class Step:
-    """One optimizer step. `freeze_backbone` runs the backbone without a graph and leaves it untouched."""
+    """One optimizer step. keep_norms: every batch norm goes on using the statistics it came with instead of measuring
+    each batch. `freeze_backbone` runs the backbone without a graph and leaves it untouched."""
 
     def __init__(self, model: Segmenter, optimizer: torch.optim.Optimizer, weights: LossWeights, device: torch.device,
-                 dtype: torch.dtype | None, clip: float):
+                 dtype: torch.dtype | None, clip: float, keep_norms: bool = False):
         self.model, self.optimizer, self.weights, self.device, self.dtype, self.clip = model, optimizer, weights, device, dtype, clip
+        self.keep_norms = keep_norms
 
     def forward(self, images: torch.Tensor, freeze_backbone: bool):
         images = images.float().div_(255)           # batches arrive channels-last and stay so
@@ -75,7 +86,7 @@ class Step:
 
     def __call__(self, batches: list, lr: float, freeze_backbone: bool = False) -> dict[str, float]:
         """batches: what to accumulate. Returns the weighted losses, their sum and the gradient norm."""
-        self.model.train()
+        self.model.train(not self.keep_norms)       # batch norm is the only layer that behaves differently
         if freeze_backbone:                         # its batch norms must keep the statistics they came with
             for name in Segmenter.BACKBONE:
                 getattr(self.model, name).eval()
@@ -91,7 +102,7 @@ class Step:
         if not math.isfinite(norm):
             raise FloatingPointError(f"the gradient is {norm} (losses {logs}): lower train.lr or set train.precision=fp32")
         for group in self.optimizer.param_groups:
-            group["lr"] = lr
+            group["lr"] = lr * group["scale"]
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none=True)
         return logs | {"grad_norm": norm}
@@ -153,14 +164,14 @@ def train(cfg: Config, resume: Path | None = None) -> dict[str, float]:
     note = load_weights(model, cfg.model.init, pack.names) if cfg.model.init and not resume else ""
     model = model.to(device, memory_format=torch.channels_last)
     dtype = pick_precision(t.precision, model, device, (8, 3, 320, 320), training=True)
-    optimizer, average = make_optimizer(model, t.lr, t.weight_decay), Average(model, t.ema)
+    optimizer, average = make_optimizer(model, t.lr, t.weight_decay, t.body_lr), Average(model, t.ema)
     start, best, run_id = 0, -1., None
     if resume:
         state = torch.load(resume, map_location="cpu", weights_only=True)
         model.load_state_dict(state["model"]), average.model.load_state_dict(state["weights"])
         optimizer.load_state_dict(state["optimizer"]), torch.set_rng_state(state["rng"])
         start, best, run_id = state["step"], state["best"], state["run_id"]
-    step_fn = Step(model, optimizer, cfg.loss, device, dtype, t.grad_clip)
+    step_fn = Step(model, optimizer, cfg.loss, device, dtype, t.grad_clip, t.keep_norms)
     folder, frozen_until = Path(cfg.run.ckpt_dir), round(t.freeze * t.steps)
     shown = busy_photos(val, cfg.eval.preview)
 
@@ -180,14 +191,15 @@ def train(cfg: Config, resume: Path | None = None) -> dict[str, float]:
 
         def evaluate(step: int) -> dict[str, float]:
             nonlocal best
-            scores = mask_ap(average.model, val, cfg.eval.size, cfg.eval.batch, cfg.eval.confidence, device, dtype)
+            result = score(average.model, val, cfg.eval.size, cfg.eval.batch, cfg.eval.confidence, device, dtype)
+            scores = summary(result, val.names)
             tracker.metrics(step, {f"val/{k}": v for k, v in scores.items()})
             tracker.image("val_labels_above_model_below", preview(average.model, val, shown, cfg.eval.size, device, dtype), step)
             tracker.flush()
             print(f"step {step}/{t.steps}  mask AP {scores['ap']:.3f}  AP50 {scores['ap50']:.3f}", flush=True)
             if scores["ap"] > best:
                 best = scores["ap"]
-                save("best.pt", step)
+                save("best.pt", step, start_scores=result.start_scores().tolist())
             return scores
 
         batches = train_loader(data, start * t.accumulate, workers, pin=device.type == "cuda")

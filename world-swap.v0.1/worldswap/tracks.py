@@ -14,7 +14,9 @@ from scipy.optimize import linear_sum_assignment
 from .postprocess import Instance
 
 COAST = 8               # frames an object survives without being detected
-BIRTH = 0.4             # score that starts a track; weaker detections may only continue one
+PROOF = 0.4             # an object is shown when the scores of its detections add up to this: one sure answer, or a few unsure ones
+START = 0.4             # score that may start an object, for classes without a measured one
+KEEP = 0.4              # share of that score which is enough to continue an object: two thresholds, as in Canny's edges
 SAME = 0.15             # least box overlap (IoU) between a track and its next detection
 
 
@@ -43,6 +45,7 @@ class Track:
         self.outline = mask.astype(np.float32)      # running average of the mask, 0-1, see `remember`
         self.last_mask = mask                       # as detected last
         self.fit = None                             # the sprite it wears, chosen once (sprites.Fit)
+        self.proof = 0.                             # sum of its scores, without those too low to start an object; see PROOF
 
     @property
     def pose(self) -> np.ndarray:
@@ -126,9 +129,18 @@ def cut_sides(instances: list[Instance], height: int, width: int) -> list[list[b
 class ObjectTracker:
     """Matches detections to tracks and keeps the usual size of every class, to complete objects seen in part."""
 
-    def __init__(self, fps: float):
-        self.fps, self.tracks, self.next_id = fps, [], 0
+    def __init__(self, fps: float, start_scores: dict[str, float] | None = None):
+        """start_scores: {class: score that may start an object}; START for the others."""
+        self.fps, self.tracks, self.next_id, self.start_scores = fps, [], 0, start_scores or {}
         self.usual_size: dict[str, np.ndarray] = {}         # class name -> height, width in pixels
+
+    @property
+    def shown(self) -> list[Track]:
+        """The objects there is enough proof of. The others are followed, but nothing in the picture changes yet."""
+        return [t for t in self.tracks if t.proof >= PROOF]
+
+    def _start_score(self, name: str) -> float:
+        return self.start_scores.get(name, START)
 
     def _pose(self, known: np.ndarray | None, name: str, box: np.ndarray, cut: list[bool]) -> np.ndarray:
         """Pose of the whole object from a box that may show only a part of it. known: the pose so far."""
@@ -154,17 +166,19 @@ class ObjectTracker:
         return {int(b): self.tracks[a] for a, b in zip(*linear_sum_assignment(cost)) if cost[a, b] < 1 - SAME}
 
     def update(self, instances: list[Instance], height: int, width: int) -> tuple[list[Track], list[tuple[np.ndarray, int, int]]]:
-        """One frame of detections. Returns the tracks that were measured in it, and the shapes (mask, x0, y0) that
-        have to disappear from the frame: tracked outlines, plus every raw mask."""
+        """One frame of detections. Returns the shown tracks that were measured in it, and the shapes (mask, x0, y0)
+        that have to disappear from the frame: the outlines of shown tracks, the raw masks behind them, and parts of
+        them. Whatever is not shown stays in the picture, because nothing would take its place."""
+        instances = [i for i in instances if i.score >= KEEP * self._start_score(i.name)]
         cuts, boxes = cut_sides(instances, height, width), np.array([i.box for i in instances], float).reshape(-1, 4)
         inner = nested(boxes)
-        matched, extra, measured = self._match(boxes, inner), [], []
+        matched, parts, measured = self._match(boxes, inner), [], []
         for j, instance in enumerate(instances):
-            t, box, shape = matched.get(j), boxes[j], (instance.mask, *instance.box[:2])
+            t, box = matched.get(j), boxes[j]
             if t is None:
                 if inner[j]:
-                    extra.append(shape)
-                if inner[j] or instance.score < BIRTH:
+                    parts.append(j)
+                if inner[j] or instance.score < self._start_score(instance.name):
                     continue
                 t = Track(self.next_id, instance.name, box, self._pose(None, instance.name, box, cuts[j]), instance.mask, self.fps)
                 self.next_id += 1
@@ -180,6 +194,7 @@ class ObjectTracker:
                 size = np.exp(t.pose[2])
                 t.filter(self._pose(t.pose, t.name, box, cuts[j]), np.array([size, size, 2., 2.]))
             t.missed, t.age = 0, t.age + 1
+            t.proof += instance.score * (instance.score >= self._start_score(instance.name))
             measured.append(t)
         for t in self.tracks:
             if t not in measured:                           # the segmenter missed it: let it coast
@@ -188,7 +203,13 @@ class ObjectTracker:
                 t.pose[:2] += t.velocity
         self.tracks = [t for t in self.tracks if t.missed <= COAST and t.box[2] > 0 and t.box[3] > 0
                        and t.box[0] < width and t.box[1] < height]
-        return measured, [t.silhouette() for t in self.tracks] + extra + [(i.mask, *i.box[:2]) for i in instances]
+        now = [t for t in measured if t.proof >= PROOF]
+        around = np.array([t.box for t in self.shown]).reshape(-1, 4)
+        shapes = [t.silhouette() for t in self.shown] + [(t.last_mask, *(int(v) for v in t.box[:2])) for t in now]
+        for j in parts:                                     # the driver goes only if the car goes
+            if nested(np.vstack([around, boxes[j]]))[-1]:
+                shapes.append((instances[j].mask, *instances[j].box[:2]))
+        return now, shapes
 
     def move_camera(self, homography: np.ndarray) -> None:
         """Carry all tracks along with the background, so that the filter only sees the object's own motion."""

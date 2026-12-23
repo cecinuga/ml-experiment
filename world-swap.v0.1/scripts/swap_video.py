@@ -22,14 +22,15 @@ def main() -> None:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("video", type=Path, help="input video")
     g = p.add_argument_group("models")
-    g.add_argument("--weights", type=Path, default=Path("checkpoints/street/best.pt"), help="segmenter (default: checkpoints/street/best.pt)")
+    g.add_argument("--weights", type=Path, default=Path("checkpoints/street-finetune/best.pt"), help="segmenter (default: checkpoints/street-finetune/best.pt)")
     g.add_argument("--world", type=Path, default=Path("worlds/forest.npz"), help="from scripts/build_world.py (default: worlds/forest.npz)")
     g = p.add_argument_group("replacement")
     g.add_argument("--swap", action="append", default=[], metavar="CLASS=CONCEPT", help="decide one pair by hand; can be repeated")
     g.add_argument("--moving-camera", action="store_true", help="follow the camera, for hand-held or driving videos (default: off)")
     g.add_argument("--tint", type=float, default=0., help="0-1: move the whole picture towards the light of the world (default: 0)")
     g = p.add_argument_group("segmenter")
-    g.add_argument("--confidence", type=float, default=.15, help="least score of an object that is already tracked (default: 0.15)")
+    g.add_argument("--start-score", action="append", default=[], metavar="CLASS=X", help="score from which a detection may start an "
+                   "object of that class, or X alone for every class; can be repeated (default: measured during the training)")
     g.add_argument("--size", type=int, default=640, help="long side of the frame the segmenter sees, px (default: 640)")
     g = p.add_argument_group("output")
     g.add_argument("--out", type=Path, help="video to write (default: outputs/<name>-<world>.mp4)")
@@ -41,6 +42,7 @@ def main() -> None:
     import cv2
     import numpy as np
 
+    from worldswap.checkpoint import load_start_scores
     from worldswap.runtime import WorldSwap
     from worldswap.segment import VideoSegmenter
     from worldswap.sprites import load_world
@@ -50,12 +52,18 @@ def main() -> None:
         p.error(f"cannot open {args.video}")
     video.set(cv2.CAP_PROP_POS_FRAMES, args.start)
     fps = video.get(cv2.CAP_PROP_FPS) or 30.
-    segment, world = VideoSegmenter(args.weights, args.size, args.confidence), load_world(args.world)
+    segment, world = VideoSegmenter(args.weights, args.size), load_world(args.world)
     by_hand = dict(pair.split("=", 1) for pair in args.swap)
     for name, concept in by_hand.items():
         if name not in segment.names or concept not in {s.concept for s in world}:
             p.error(f"--swap {name}={concept}: classes are {', '.join(segment.names)}; concepts are {', '.join(sorted({s.concept for s in world}))}")
-    swap = WorldSwap(world, segment.names, fps, by_hand, args.moving_camera, tint=args.tint)
+    start = load_start_scores(args.weights)
+    for setting in args.start_score:
+        name, _, value = setting.rpartition("=")
+        if name and name not in segment.names:
+            p.error(f"--start-score {setting}: classes are {', '.join(segment.names)}")
+        start |= dict.fromkeys([name] if name else segment.names, float(value))
+    swap = WorldSwap(world, segment.names, fps, by_hand, args.moving_camera, tint=args.tint, start_scores=start)
     out = args.out or Path("outputs") / f"{args.video.stem}-{args.world.stem}.mp4"
     out.parent.mkdir(parents=True, exist_ok=True)
     writer, laps = None, []
@@ -78,7 +86,7 @@ def main() -> None:
     for name in laps[0]:
         ms = [lap[name] for lap in laps[5:] or laps]            # the first frames also warm the caches up
         print(f"  {name:18s} median {np.median(ms):6.1f} ms   95% below {np.percentile(ms, 95):6.1f} ms")
-    pairs = sorted({f"{t.name} -> {t.fit.sprite.concept}" for t in swap.objects.tracks if t.fit})
+    pairs = sorted({f"{t.name} -> {t.fit.sprite.concept}" for t in swap.objects.shown})
     print(f"  in the last frame: {', '.join(pairs) or 'no object'}")
 
 

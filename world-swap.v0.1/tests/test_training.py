@@ -15,7 +15,7 @@ import torch
 from stwm_utils.config import load_config
 
 import worldswap.tracking as tracking
-from worldswap.checkpoint import load_segmenter
+from worldswap.checkpoint import load_segmenter, load_start_scores
 from worldswap.config import Config, TrackCfg
 from worldswap.data import Augment, SizeSchedule, TrainBatches
 from worldswap.device import pick_precision
@@ -65,7 +65,8 @@ def test_a_run_fills_its_mlflow_page():
     [model] = mlflow.search_logged_models(output_format="list")
     x = torch.rand(1, 3, 64, 64)
     boxes, *_ = mlflow.pytorch.load_model(model.model_uri)(x)
-    ours, _ = load_segmenter("ck/best.pt")
+    ours, names = load_segmenter("ck/best.pt")
+    assert set(load_start_scores("ck/best.pt")) == set(names)
     with torch.no_grad():
         raw = ours(x)
         assert torch.allclose(boxes, ours.decode_boxes(raw) * raw.strides[:, None], atol=1e-2)
@@ -137,6 +138,17 @@ def test_a_batch_can_be_learned_by_heart(toy_pack):
     assert np.mean(losses[-5:]) < .45 * losses[0]
 
 
+def test_loaded_weights_can_learn_more_slowly(toy_pack):
+    """body_lr = 0 moves the last class layers and nothing else; 1 is one rate for all, in every parameter once."""
+    model, _ = stepper(toy_pack)
+    before = copy.deepcopy(dict(model.named_parameters()))
+    optimizer = make_optimizer(model, 1e-3, .01, body_lr=0.)
+    Step(model, optimizer, LossWeights(), CPU, None, 10.)([one_batch(toy_pack)], 1e-3)
+    moved = {name.rsplit(".", 1)[0] for name, p in model.named_parameters() if not torch.equal(p, before[name])}
+    assert moved == {f"cls.{k}.2" for k in range(3)}
+    assert sorted(id(p) for g in optimizer.param_groups for p in g["params"]) == sorted(id(p) for p in model.parameters())
+
+
 def test_a_frozen_backbone_does_not_move(toy_pack):
     model, step = stepper(toy_pack)
     before = copy.deepcopy(model.state_dict())
@@ -157,19 +169,26 @@ def test_accumulating_equals_averaging_the_gradients(toy_pack):
     assert second["loss"] == pytest.approx(first["loss"], rel=1e-5) and second["grad_norm"] == pytest.approx(first["grad_norm"], rel=1e-4)
 
 
-def test_the_average_starts_fast_and_slows_down():
+def test_the_average_reaches_back_a_ninth_of_the_run():
+    """Weights that grow by 1 per step are averaged to about n / 9 steps ago, and never more than 1 / (1 - decay)."""
     model = Segmenter(1, width=.125, class_width=16)
-    average = Average(model, .99)
+    average, weight = Average(model, .99), next(model.parameters())
+    lag = {}
     with torch.no_grad():
-        for p in model.parameters():
-            p.add_(1.)
-    name, value = next(iter(model.named_parameters()))
-    start = average.model.state_dict()[name].clone()
-    average.update(0)
-    early = (average.model.state_dict()[name] - start).mean().item()
-    average.update(100_000)
-    late = (average.model.state_dict()[name] - start).mean().item() - early
-    assert early > .99 and late < .02 * (1 - early) + 1e-6
+        for step in range(2000):
+            weight.fill_(float(step))
+            average.update(step)
+            lag[step] = step - next(average.model.parameters()).flatten()[0].item()
+    assert lag[450] == pytest.approx(450 / 10, rel=.15) and lag[1999] == pytest.approx(99, rel=.05)
+
+
+def test_kept_norms_use_the_statistics_of_the_start(toy_pack):
+    model, step = stepper(toy_pack)
+    step.keep_norms = True
+    before = copy.deepcopy(model.state_dict())
+    step([one_batch(toy_pack)], 2e-3)
+    changed = {k.rsplit(".", 1)[1] for k, v in model.state_dict().items() if not torch.equal(v, before[k])}
+    assert {"weight", "bias"} <= changed and not changed & {"running_mean", "running_var", "num_batches_tracked"}
 
 
 def test_precision_choices():

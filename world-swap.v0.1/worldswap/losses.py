@@ -30,9 +30,8 @@ from .model import BINS, PROTO_STRIDE, STRIDES, Raw, Segmenter
 # for cells, a side is taken as at least this many pixels.
 THINNEST = STRIDES[1]
 # An answer teaches in proportion to its overlap with the object. At zero overlap it would teach nothing, its
-# box would stay bad, and the object would be given up while the loss looks fine: learning one batch of 99
-# objects by heart, 16 kept an answer when metrics below 1e-9 were dropped, 90 when only zeros were, and 94
-# with this floor (AP50 0.14, 0.85 and 0.88).
+# box would stay bad, and the object would be given up while the loss looks fine. Learning one batch of 99 objects
+# by heart, 16 kept an answer when metrics below 1e-9 were dropped, 90 when only zeros were, 94 with this floor.
 LEAST_OVERLAP = 0.01
 
 

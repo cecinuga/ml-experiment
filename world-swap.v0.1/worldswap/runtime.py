@@ -43,15 +43,17 @@ class WorldSwap:
 
     world: sprites from `sprites.load_world`. fps: of the video. overrides: {class: concept} pairs decided by hand.
     moving_camera: also follow the camera. sun: (x, y, strength 0-1) of a cast shadow, in sprite heights; None = only
-    contact shadows. tint: 0-1, how far the whole picture moves towards the light of the world.
+    contact shadows. tint: 0-1, how far the whole picture moves towards the light of the world. start_scores: {class: score
+    from which a detection may start an object}, from `checkpoint.load_start_scores`.
     """
 
     def __init__(self, world: list[Sprite], names: tuple[str, ...], fps: float = 30., overrides: dict[str, str] | None = None,
-                 moving_camera: bool = False, sun: tuple[float, float, float] | None = None, tint: float = 0.):
+                 moving_camera: bool = False, sun: tuple[float, float, float] | None = None, tint: float = 0.,
+                 start_scores: dict[str, float] | None = None):
         self.world, self.fps, self.sun, self.tint, self.moving = world, fps, sun, tint, moving_camera
         self.concepts = sorted({s.concept for s in world})
         self.map = world_map(names, self.concepts, overrides)
-        self.objects, self.background = ObjectTracker(fps), Background(fps, moving_camera)
+        self.objects, self.background = ObjectTracker(fps, start_scores), Background(fps, moving_camera)
         self.light: np.ndarray | None = None
         self.milliseconds: dict[str, float] = {}            # of the last frame, per stage
 
@@ -67,14 +69,14 @@ class WorldSwap:
         measured, shapes = self.objects.update(instances, height, width)
         self._dress(measured)
         clock.lap("track and choose")
-        out = self.background.clean(frame, hole_mask(shapes, height, width), [t.box for t in self.objects.tracks])
+        out = self.background.clean(frame, hole_mask(shapes, height, width), [t.box for t in self.objects.shown])
         clock.lap("clean background")
         now = scene_light(out)
         self.light = now if self.light is None else self.light + LIGHT_SPEED * (now - self.light)
         if self.tint > 0:
             out = cv2.LUT(out, light_table(self.light, self.world[0].light, self.tint, self.tint, self.tint))
         table = light_table(self.world[0].light, self.light)
-        for t in sorted(self.objects.tracks, key=lambda t: t.pose[1]):      # painter's order: far feet first
+        for t in sorted(self.objects.shown, key=lambda t: t.pose[1]):      # painter's order: far feet first
             self._draw(out, t, table)
         clock.lap("place and relight")
         self.milliseconds = clock.laps

@@ -10,7 +10,7 @@ In a hurry? From `world-swap.v0.1/`:
 uv sync --extra dev
 uv run scripts/get_street_data.py --train 12000 --val 1000      # 0.7 GB of labels + 2.2 GB of photos, minutes
 uv run scripts/show_data.py --whole --class "street lamp"       # look at it: outputs/data.jpg
-uv run scripts/train.py --config configs/street.toml            # train on it
+uv run scripts/train.py --config configs/street-finetune.toml   # train on it (docs/usage.md: where its weights come from)
 ```
 
 ## 1. What "well matched" means here
@@ -193,9 +193,9 @@ close, and few are enough because the network already knows what a car is.
    `checked` is all ones because you looked for everything. If you outlined only lamps, set only the lamp to true.
 6. **Continue from the street model** instead of starting over:
    ```bash
-   uv run scripts/train.py --config configs/street.toml --set data.train=../datasets/mine/train \
-       --set data.val=../datasets/mine/val --set model.init=checkpoints/street/best.pt \
-       --set train.steps=1000 --set train.lr=3e-4 --set run.name=mine --set run.ckpt_dir=checkpoints/mine
+   uv run scripts/train.py --config configs/street-finetune.toml --set data.train=../datasets/mine/train \
+       --set data.val=../datasets/mine/val --set model.init=checkpoints/street-finetune/best.pt \
+       --set train.steps=1000 --set train.lr=1e-4 --set train.body_lr=0.3 --set run.name=mine --set run.ckpt_dir=checkpoints/mine
    ```
 
 ## 8. Licences and limits

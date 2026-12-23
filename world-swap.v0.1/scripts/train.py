@@ -14,9 +14,9 @@ from worldswap.config import Config  # noqa: E402
 
 EXAMPLES = """examples:
   uv run scripts/train.py --config configs/smoke.toml                       # two minutes, toy streets, no download
-  uv run scripts/train.py --config configs/street.toml                      # the real run
-  uv run scripts/train.py --config configs/street.toml --set train.batch=8  # any setting of the config
-  uv run scripts/train.py --resume checkpoints/street/last.pt               # go on after a stop, in the same MLflow run
+  uv run scripts/train.py --config configs/street-finetune.toml             # the real run, from published weights
+  uv run scripts/train.py --config configs/street.toml --set train.batch=8  # from random weights; any setting can change
+  uv run scripts/train.py --resume checkpoints/street-finetune/last.pt      # go on after a stop, in the same MLflow run
   uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db        # watch it at http://127.0.0.1:5000
 """
 
