@@ -197,9 +197,11 @@ or tuning on what is meant to be unseen.
 
 ## What is not done yet
 
-* **Real photos.** The goal is one network for forests, car parks, cities, landscapes and rooms. That
-  takes labelled datasets, larger images (`model.aspp` adds the wider context they need; it runs, but no
-  result here uses it) and probably a pretrained convolutional encoder.
+* **Real photos.** The goal is one network for forests, car parks, cities, landscapes and rooms. The
+  [dataset guide](docs/dataset.md) says which photos to use, how to get them and under which licences: COCO
+  2017 to train, and datasets from unseen domains to test. The code cannot read them yet. It also takes
+  larger images (`model.aspp` adds the wider context they need; it runs, but no result here uses it) and
+  probably a pretrained convolutional encoder.
 * **Scale.** Training on several sizes is the obvious next experiment for the aerial domain.
 * **Ablations.** Firewalls, agreement terms and the placement of the geometry heads, one at a time.
 
@@ -239,6 +241,6 @@ Machine: the 4-core cloud CPU above, PyTorch 2.16, MLflow 3.19, Python 3.13.
   crash is recorded as a failed run; the checkpoint gives back the recorded score; four runs started
   together on a new store all succeed (without the lock in `sfunet/tracking.py` three of four crashed).
   Runs were also recorded through an MLflow server.
-* **Not tested:** real images, a GPU, macOS and Windows, a remote server with a password, and `uv sync`
-  itself, because the PyTorch CPU index could not be reached from the test machine (the tests ran in an
-  equivalent pip environment).
+* **The locked environment.** `uv sync --extra dev` from `uv.lock`, the smoke run and all 47 tests work in it.
+  The long runs above used a pip environment with the same PyTorch and MLflow versions.
+* **Not tested:** training on real images, a GPU, macOS and Windows, and a remote server with a password.

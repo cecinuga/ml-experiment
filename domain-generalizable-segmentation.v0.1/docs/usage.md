@@ -21,6 +21,7 @@ uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db       # in a 
 
 Open http://localhost:5000, choose **Model training** at the top left, then the experiment
 `domain-generalizable-segmentation.v0.1`. There is no dataset to download: the scenes are drawn.
+For real photos, which the code cannot read yet, see the [dataset guide](dataset.md).
 
 ## Setup
 
@@ -175,4 +176,5 @@ uv run pytest tests/test_instances.py -x                # one file while fixing
 | `sfunet/config.py` | the config sections |
 | `configs/` | `scenes.toml` (the published run), `smoke.toml` (a check of the plumbing) |
 | `scripts/train.py` | the command line |
+| `docs/dataset.md` | which real photos to use, and how to download them |
 | `tests/` | the test suite |
