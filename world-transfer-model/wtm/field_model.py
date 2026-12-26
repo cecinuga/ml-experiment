@@ -3,9 +3,12 @@
     input picture ----------------------------------------------> U-Net -> output picture
     objects -> plan (closed form) -> codes from the world bank -> feature patches, placed at the plan's boxes --^
 
-The network sees the input picture, so what no segmenter reported can survive, and shadows, contacts and borders are
-painted together with the objects. The price: nothing is structural. Position, size, light and coherence with the world
-are taught by the training inputs (`paste.py`) and by the losses, and can only be checked afterwards.
+The network sees the input picture, and its output is that picture times a predicted gain, with new paint only where a
+predicted mask asks for it. So keeping is the default: what no segmenter reported survives unless the network decides to
+change it. (A first version painted every pixel anew. It learned to ignore the picture and lost those details:
+`model.keep_input=false`.) Shadows, contacts and borders are painted together with the objects. The price: nothing is
+structural. Position, size, light and coherence with the world are taught by the training inputs (`paste.py`) and by the
+losses, and can only be checked afterwards.
 """
 
 from __future__ import annotations
@@ -71,13 +74,14 @@ class FieldWTM(nn.Module):
 
     STUFF_FEATURES = 24
 
-    def __init__(self, whole_world: bool = False) -> None:
+    def __init__(self, whole_world: bool = False, keep_input: bool = True) -> None:
         super().__init__()
         self.encoder, self.mixer = CropEncoder(), EntityMixer()
         self.patches = PatchDecoder()
+        self.keep_input = keep_input
         self.stuff = nn.Linear(CODE, self.STUFF_FEATURES)
         # picture, old coverage, contact, below the horizon, height, old and new light, patches, coverage, stuff
-        self.unet = UNet(3 + 1 + 1 + 1 + 1 + 8 + PATCH + 1 + self.STUFF_FEATURES, 4)
+        self.unet = UNet(3 + 1 + 1 + 1 + 1 + 8 + PATCH + 1 + self.STUFF_FEATURES, 8 if keep_input else 4)
         self.whole_world = whole_world
 
     def forward(self, image: Tensor, seen: Observation, plan: Plan, bank: Bank) -> tuple[Tensor, Tensor]:
@@ -92,4 +96,8 @@ class FieldWTM(nn.Module):
         height = ((torch.arange(size) + 0.5) / size)[None, None, :, None].expand(b, 1, size, size)
         out = self.unet(torch.cat([image, seen.visible.sum(1, keepdim=True), contact_map(plan, seen), below, height,
                                    spread(seen.light), spread(plan.light), field, cover, region], 1))
-        return restore_kept(out[:, :3].sigmoid(), image, seen, plan), out[:, 3:].sigmoid()
+        picture, cover = out[:, :3].sigmoid(), out[:, 3:4].sigmoid()
+        if self.keep_input:                                                 # paint, coverage, gain, where to paint
+            gain, mask = out[:, 4:7].float().clamp(-3, 3).exp(), out[:, 7:].float().sigmoid()
+            picture = torch.lerp((image * gain).clamp(max=1), picture.float(), mask)
+        return restore_kept(picture, image, seen, plan), cover

@@ -105,12 +105,12 @@ def main() -> None:
                 rows = tolerance_sweep(group[0], judge, t, TOLERANCES)
                 results["tolerances"][name] = rows
                 print(f"\n{name}: median movement (90th percentile)\n{'':10}{'allowed':>8}{'count':>7}{'measured':>18}"
-                      f"{'on true pictures':>20}{'off the plan':>14}")
+                      f"{'on true pictures':>20}{'off the plan':>14}{'(others)':>10}")
                 for r in rows:
                     measured, truth = (f"{r[k]:.3f} ({r[q]:.3f})" for k, q in (("measured", "p90"),
                                                                              ("measured_truth", "p90_truth")))
                     print(f"{r['invariant']:10}{r['asked']:8.2f}{r['count']:7}{measured:>18}{truth:>20}"
-                          f"{r['off']:14.3f}")
+                          f"{r['off']:14.3f}{r['off_truth']:10.3f}")
     if a.out:
         a.out.write_text(json.dumps(results, indent=1))
 

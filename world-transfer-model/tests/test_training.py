@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 import torch
 
-from wtm.config import Config, load_config
-from wtm.training import load_checkpoint, make_batch, train
-from wtm.worlds import PURPOSES
+from wtm.bank import build_bank, make_plan, observe
+from wtm.config import Config, DataCfg, load_config
+from wtm.paste import rough_shadows, shadow_zone
+from wtm.training import ANYWHERE, load_checkpoint, make_batch, train
+from wtm.worlds import PURPOSES, box_sides, draw_layouts, render
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,7 +46,7 @@ def test_lead_is_the_target_object(worlds):
 @pytest.mark.parametrize("kind", ["token", "field", "judge"])
 def test_smoke_run(tmp_path, kind):
     cfg = load_config(ROOT / "configs" / "smoke.toml",
-                      [f"model.kind={kind}", f"run.ckpt_dir={tmp_path}",
+                      [f"model.kind={kind}", f"run.ckpt_dir={tmp_path}", "run.threads=1",
                        f"run.tracking_uri=sqlite:///{tmp_path / 'mlflow.db'}"])
     net = load_checkpoint(train(cfg))
     assert not net.training and all(torch.isfinite(p).all() for p in net.parameters())
@@ -54,3 +57,24 @@ def test_bad_values_are_refused():
         load_config(None, ["model.kind=diffusion"])
     with pytest.raises(ValueError, match="at least 1"):
         load_config(None, ["train.steps=0"])
+
+
+def test_training_inputs_do_not_hold_the_answers_shadows(worlds):
+    """Where the target has a shadow, the input must be lit, except under the rough shadows drawn on purpose."""
+    cfg = DataCfg(batch_worlds=4, scenes_per_world=4)
+    scenes = draw_layouts(worlds, torch.arange(12) % 6, torch.Generator().manual_seed(1))
+    image, visible = render(scenes, worlds)
+    bare = render(replace(scenes, present=torch.zeros_like(scenes.present)), worlds)[0]
+    seen = observe(scenes, worlds, visible, torch.Generator().manual_seed(2))
+    shadow = ((image / bare).mean(1, keepdim=True) < 0.7) & (visible.sum(1, keepdim=True) < 0.01)
+    zone = shadow_zone(seen, box_sides(scenes.log_size, scenes.log_aspect)[..., 0])
+    assert shadow.sum() > 100 and (zone & shadow).sum() > 0.98 * shadow.sum()
+    assert zone.float().mean() < 0.5                                        # most of the picture stays as it is
+
+    bank = build_bank(worlds, torch.arange(6), 3, torch.Generator().manual_seed(3))
+    plan = make_plan(seen, bank, scenes.world, ANYWHERE)
+    shade = rough_shadows(seen, plan, torch.Generator().manual_seed(4))
+    assert 0.3 < shade.min() < 0.7 and shade.max() == 1 and (shade == 1).float().mean() > 0.5
+    batches = [make_batch(worlds, replace(cfg, fake_shadows=on), torch.Generator().manual_seed(5), True)
+               for on in (True, False)]
+    assert not torch.equal(batches[0].image, batches[1].image) and torch.equal(batches[0].target, batches[1].target)

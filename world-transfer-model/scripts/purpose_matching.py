@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import json
 import re
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -63,6 +65,9 @@ PROMPTS = {
     "sea floor": ("deep under the ocean", "scuba diving on a reef", "underwater life"),
     "space station": ("science fiction future", "orbiting above the earth", "life in zero gravity"),
 }
+# Image prompts: a COCO label that gives the scene away -> the world. Tested with that label hidden and shown.
+SCENES = {"traffic light": "modern city", "parking meter": "modern city", "surfboard": "beach", "cow": "farm",
+          "sheep": "farm"}
 STOP = set("a an the of to in on at for with from and or your you it its up one some something someone out into by be "
            "is are as that this things thing people person place get getting go going use using used make making have "
            "having".split())
@@ -126,12 +131,16 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, epilog=URLS, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("folder", type=Path, help="folder with the two downloaded files")
     p.add_argument("--show", action="store_true", help="print the three best answers of every query. Default: off")
+    p.add_argument("--coco", type=Path, metavar="ZIP", help="also test pictures as prompts, with the labels of "
+                   "annotations_trainval2017.zip (address: scripts/silhouettes.py --help). Default: off")
     a = p.parse_args()
     names = {n for bank, answers in ANSWERS.values() for n in (*bank, *answers)} | {
         n for world in WORLDS.values() for n in world}
     said = read_purposes(a.folder / "conceptnet-assertions-5.7.0.csv.gz", names, a.folder / "purposes.tsv")
     wanted = names | {w for prompts in PROMPTS.values() for text in prompts for w in text.split()}
     wanted |= {w for n in names for w in words(n)} | {w for ps in said.values() for q in ps for w in words(q)}
+    pictures = read_pictures(a.coco) if a.coco else []
+    wanted |= {w for _, telling, others in pictures for n in telling + others for w in (n, *words(n))}
     vectors = read_vectors(a.folder / "numberbatch-en-19.08.txt.gz", wanted)
     silent = sorted(n for n in names if not said[n])
     print(f"{len(names)} names, {sum(map(len, said.values()))} statements; none for: {' '.join(silent) or '-'}")
@@ -157,13 +166,52 @@ def main() -> None:
 
 
     prompt_test(vectors, a.show)
+    if a.coco:
+        image_prompt_test(vectors, pictures)
+
+
+def world_keys(vectors: dict[str, np.ndarray]) -> np.ndarray:
+    """One unit vector per world: the mean of its names, minus what all worlds share."""
+    keys = np.stack([unit(np.mean([vectors[w] for n in names for w in ([n] if n in vectors else words(n))
+                                   if w in vectors], 0)) for names in WORLDS.values()])
+    return unit(keys - keys.mean(0))
+
+
+def read_pictures(archive: Path) -> list[tuple[str, list[str], list[str]]]:
+    """(world, telling names, names of the other objects) of the COCO val2017 pictures that point to one world and show
+    something else too. The labels stand for a segmenter that names what it sees. People are left out."""
+    with zipfile.ZipFile(archive) as z:
+        data = json.loads(z.read("annotations/instances_val2017.json"))
+    names = {c["id"]: c["name"] for c in data["categories"]}
+    seen: dict[int, set[str]] = {}
+    for a in data["annotations"]:
+        seen.setdefault(a["image_id"], set()).add(names[a["category_id"]])
+    out = []
+    for labels in seen.values():
+        world = {SCENES[n] for n in labels if n in SCENES}
+        others = sorted(n.replace(" ", "_") for n in labels if n not in SCENES and n != "person")
+        if len(world) == 1 and others:
+            out.append((world.pop(), [n.replace(" ", "_") for n in labels if n in SCENES], others))
+    return out
+
+
+def image_prompt_test(vectors: dict[str, np.ndarray], pictures: list[tuple[str, list[str], list[str]]]) -> None:
+    """The same search with a picture as the prompt: the mean vector of the names of its objects."""
+    keys, order = world_keys(vectors), list(WORLDS)
+    for shown in (False, True):
+        right: dict[str, list[bool]] = {}
+        for world, telling, others in pictures:
+            names = telling + others if shown else others
+            q = np.mean([vectors[w] for n in names for w in ([n] if n in vectors else words(n)) if w in vectors], 0)
+            right.setdefault(world, []).append(order[int((keys @ q).argmax())] == world)
+        print(f"picture to world, telling label {'shown' if shown else 'hidden'}: "
+              + ", ".join(f"{w} {np.mean(r):.0%} of {len(r)}" for w, r in right.items())
+              + f"; mean {np.mean([np.mean(r) for r in right.values()]):.0%}")
 
 
 def prompt_test(vectors: dict[str, np.ndarray], show: bool) -> None:
     """Find the world a prompt asks for: the mean vector of its words against the mean of each world's names."""
-    keys = np.stack([unit(np.mean([vectors[w] for n in names for w in ([n] if n in vectors else words(n))
-                                   if w in vectors], 0)) for names in WORLDS.values()])
-    keys = unit(keys - keys.mean(0))
+    keys = world_keys(vectors)
     right = 0
     for i, prompts in enumerate(PROMPTS.values()):
         for text in prompts:

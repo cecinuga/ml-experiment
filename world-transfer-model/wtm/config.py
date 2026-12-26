@@ -25,6 +25,9 @@ class RunCfg:
 class ModelCfg:
     kind: str = "token"         # "token" = proposal A, "field" = proposal B, "judge" = the ruler of evaluate.py
     whole_world: bool = False   # ablation: every object gets the average of the whole bank, not its own matches
+    # Field model: the output is the input times a gain, with new paint only where it asks for it. False = everything is
+    # painted anew, an ablation
+    keep_input: bool = True
 
 
 @dataclass
@@ -36,6 +39,9 @@ class DataCfg:
     # network to draw the entity it is given; 0 (only other entities of the kind) teaches it to draw their average.
     follow: float = 1.0
     variety: float = 3.0        # how much objects of a kind differ; 3 = as much as in COCO photos
+    # Field model: erase the target's shadows from the training inputs and draw rough ones under the pasted objects.
+    # False leaves the answer's own shadows in the input, an ablation
+    fake_shadows: bool = True
     batch_worlds: int = 8       # worlds per step
     scenes_per_world: int = 4   # scenes of each
 
@@ -66,7 +72,8 @@ class Config:
         """The configured name, or one that says what tells the runs of a comparison apart."""
         d = self.data
         variant = "".join(text for text, on in (
-            ("-whole-world", self.model.whole_world), (f"-follow{d.follow:g}", d.follow != DataCfg.follow),
+            ("-whole-world", self.model.whole_world), ("-repaint", not self.model.keep_input),
+            ("-leaked-shadows", not d.fake_shadows), (f"-follow{d.follow:g}", d.follow != DataCfg.follow),
             (f"-variety{d.variety:g}", d.variety != DataCfg.variety),
             (f"-{d.worlds}worlds", d.worlds != DataCfg.worlds),
         ) if on)

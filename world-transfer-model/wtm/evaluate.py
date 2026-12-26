@@ -18,8 +18,8 @@ from .bank import Bank, Observation, Plan, build_bank, make_plan, observe
 from .judge import Judge, alone, measure_box
 from .paste import paste
 from .tolerance import Tolerances, project
-from .worlds import (CROP, OBJECTS, SHADOW, SIZE, Scenes, Worlds, box_sides, draw_layouts, draw_marks, natural_geometry,
-                     paint, parts_of, render, _below)
+from .worlds import (CROP, OBJECTS, SHADOW, SIZE, VARIETY, Scenes, Worlds, box_sides, draw_layouts, draw_marks,
+                     natural_geometry, paint, parts_of, render, _below)
 
 Transfer = Callable[[Tensor, Observation, Plan, Bank], Tensor]   # image, seen, plan, bank -> picture
 CHUNK = 32
@@ -179,28 +179,33 @@ def tolerance_sweep(transfer: Transfer, judge: Judge, t: TransferSet, values: li
     asked: the largest movement allowed (log size; object sizes; log gain). measured: the median movement read off the
     outputs, and p90 its 90th percentile. measured_truth, p90_truth: the same ruler on the true counterparts, which is
     what an obedient model gives, ruler errors included. off: median distance between output and true counterpart.
+    off_truth: the same for true pictures of other individuals, the part of `off` that is not disobedience.
     """
+    others = VARIETY * torch.randn(t.scenes.jitter.shape, generator=torch.Generator().manual_seed(8))
     in_sides = box_sides(t.scenes.log_size, t.scenes.log_aspect)
     rows = []
     for name in ("size", "position", "light"):
         for value in values:
             tol = Tolerances(**{name: value})
             truth = counterpart(t, tol)
-            pictures, exact = run(transfer, t, tol), render(truth, t.worlds)[0]
+            pictures = (run(transfer, t, tol),
+                        *(render(s, t.worlds)[0] for s in (truth, replace(truth, jitter=others))))
             if name == "light":
-                got, right = (measured_gain(p, truth, t.worlds) for p in (pictures, exact))
+                got, right, other = (measured_gain(p, truth, t.worlds) for p in pictures)
                 before, scale = t.scenes.light[:, :3], 1.0
             else:
                 sides = box_sides(truth.log_size, truth.log_aspect)
                 use = alone(t.scenes.bottom, in_sides, t.scenes.present) & alone(truth.bottom, sides, truth.present)
                 part = 1 if name == "size" else 0
                 before = geometry(judge, t.image, t.scenes.bottom, in_sides, use)[part]
-                got, right = (geometry(judge, p, truth.bottom, sides, use)[part] for p in (pictures, exact))
+                got, right, other = (geometry(judge, p, truth.bottom, sides, use)[part] for p in pictures)
                 scale = 1.0 if name == "size" else truth.log_size[use].exp()
-            moved, wanted, off = (_distance(a, b) / scale for a, b in ((got, before), (right, before), (got, right)))
+            moved, wanted, off, floor = (_distance(a, b) / scale for a, b in (
+                (got, before), (right, before), (got, right), (other, right)))
             rows.append({"invariant": name, "asked": value, "measured": moved.median().item(),
                          "measured_truth": wanted.median().item(), "p90": moved.quantile(0.9).item(),
-                         "p90_truth": wanted.quantile(0.9).item(), "off": off.median().item(), "count": len(off)})
+                         "p90_truth": wanted.quantile(0.9).item(), "off": off.median().item(),
+                         "off_truth": floor.median().item(), "count": len(off)})
     return rows
 
 

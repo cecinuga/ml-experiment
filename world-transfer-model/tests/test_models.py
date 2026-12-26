@@ -101,6 +101,16 @@ def test_an_object_without_an_analogue_is_kept(net, transfers):
     assert change[kept].max() < 1e-3 and change[other].mean() > 0.05
 
 
+def test_field_model_keeps_the_input_by_default(transfers):
+    """With a gain of 1 and nothing to paint, the output is the input: unreported details survive unless changed."""
+    net = FieldWTM()
+    nn.init.zeros_(net.unet.last.weight)
+    net.unet.last.bias.data = torch.tensor([0.0] * 7 + [-30.0])             # the last channel says where to paint
+    out = run(net, transfers)[0]
+    assert torch.allclose(out, transfers.image, atol=1e-6)
+    assert run(FieldWTM(keep_input=False), transfers)[0].shape == out.shape
+
+
 def test_untrained_mixer_copies_the_best_match():
     codes = torch.randn(2, 4, 3, 56)
     out = EntityMixer()(codes, torch.randn(2, 4, 3, 16), torch.randn(2, 4, 3), torch.randn(2, 4, 16))
@@ -173,7 +183,7 @@ def test_one_batch_can_be_learned(worlds, kind):
     batch = make_batch(worlds, cfg.data, torch.Generator().manual_seed(0), kind == "field")
     opt = torch.optim.Adam(net.parameters(), 2e-3)
     first = None
-    for _ in range(60):
+    for _ in range(90):                                                     # the field model starts from its input
         loss, terms = training_loss(net, batch, cfg.train)
         first = first or terms["picture"].item()
         opt.zero_grad()

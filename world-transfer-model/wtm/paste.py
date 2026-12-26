@@ -57,11 +57,17 @@ def compose(background: Tensor, layers: Tensor) -> tuple[Tensor, Tensor]:
     return picture, cover
 
 
-def paste(image: Tensor, seen: Observation, plan: Plan, bank: Bank) -> tuple[Tensor, Tensor]:
+def paste(image: Tensor, seen: Observation, plan: Plan, bank: Bank, erase: Tensor | None = None,
+          shade: Tensor | None = None) -> tuple[Tensor, Tensor]:
     """Transfer images (B, 3, SIZE, SIZE) into the plan's world with its best cut-outs. No learned weight.
-    Returns the pictures and what is visible of each object, (B, OBJECTS, SIZE, SIZE)."""
+    Returns the pictures and what is visible of each object, (B, OBJECTS, SIZE, SIZE).
+
+    Both maps are (B, 1, SIZE, SIZE) and serve the training inputs only: `erase` (bool) is filled with plain ground, as
+    the place of an erased object is, and the background is multiplied by `shade`."""
     b = len(image)
     covered = F.max_pool2d(seen.visible.amax(1, keepdim=True), 3, 1, 1) > 0.05
+    if erase is not None:
+        covered = covered | erase
     below = ground_mask(seen.horizon) > 0.5
     fresh = spread_stuff(bank.stuff[plan.world, :, :3], seen.horizon) * plan.light[:, :3, None, None].exp()
     background = torch.zeros_like(image)
@@ -70,12 +76,41 @@ def paste(image: Tensor, seen: Observation, plan: Plan, bank: Bank) -> tuple[Ten
         mean = (image * free).sum((2, 3), keepdim=True) / free.sum((2, 3), keepdim=True).clamp_min(1)
         detail = torch.where(covered, 1.0, image / mean.clamp_min(0.02))
         background = background + region * fresh * detail
+    if shade is not None:
+        background = background * shade
     crop = pick(bank.crop, plan.world, plan.index[..., 0]).flatten(0, 1)
     layers = place(torch.cat([crop[:, :3] * crop[:, 3:], crop[:, 3:]], 1), plan.bottom.flatten(0, 1),
                    plan.sides.flatten(0, 1)).unflatten(0, (b, OBJECTS))
     layers = lit(layers, plan) * replaced(seen, plan)
     picture = restore_kept(compose(background, layers)[0].clamp(0, 1), image, seen, plan)
     return picture, visible_parts(layers[:, :, 3])
+
+
+def shadow_zone(seen: Observation, width: Tensor) -> Tensor:
+    """The ground around the feet of objects `width` (B, OBJECTS) pixels wide, where their shadows can be: a generous
+    box, for no rule of the renderer is used here. (B, 1, SIZE, SIZE) bool."""
+    px = torch.arange(SIZE) + 0.5
+    near_x = (px - seen.anchor[..., 0, None]).abs() < 1.2 * width[..., None] + 1
+    near_y = (px - seen.anchor[..., 1, None]).abs() < 0.2 * width[..., None] + 2
+    box = near_x[..., None, :] & near_y[..., :, None] & seen.present[..., None, None]
+    return box.any(1, keepdim=True) & (ground_mask(seen.horizon) > 0.5)
+
+
+def rough_shadows(seen: Observation, plan: Plan, g: torch.Generator) -> Tensor:
+    """What is left of the ground's brightness, (B, 1, SIZE, SIZE), under made-up shadows of the plan's objects: soft
+    ellipses on the side away from the light, with random reach, shape, darkness and softness."""
+    def draw(low: float, high: float) -> Tensor:
+        return low + (high - low) * torch.rand(seen.present.shape, generator=g)
+
+    width = plan.sides[..., 0]
+    middle = seen.anchor[..., 0] - draw(0.2, 0.8) * plan.light[:, 3:] * width
+    px = torch.arange(SIZE) + 0.5
+    u = (px - middle[..., None]) / (draw(0.4, 0.8) * width)[..., None]
+    v = (px - seen.anchor[..., 1, None]) / (draw(0.08, 0.22) * width + 1)[..., None]
+    r = (u[..., None, :] ** 2 + v[..., :, None] ** 2).sqrt()
+    dark = ((1 - r) / draw(0.1, 0.6)[..., None, None] + 0.5).clamp(0, 1) * draw(0.25, 0.6)[..., None, None]
+    dark = (dark * seen.present[..., None, None]).amax(1, keepdim=True)
+    return 1 - dark * ground_mask(seen.horizon)
 
 
 def replaced(seen: Observation, plan: Plan) -> Tensor:

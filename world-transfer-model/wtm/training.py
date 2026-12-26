@@ -10,7 +10,9 @@ They differ in the input.
 
 * Token WTM reads entities only. Its input is x's own layout, with the purposes as another world a would express them.
 * Field WTM reads a picture. Its input is x sent to world a by `paste.py`: back-translation, the trick that trained
-  machine translation without parallel text. The input is synthetic and flawed, the answer is real.
+  machine translation without parallel text. The input is synthetic and flawed, the answer is real. The shadows of x are
+  erased from it and rough ones are drawn under the pasted objects: otherwise the input would hold the answer's own
+  shadows, and the network would never learn that shadows must change.
 
 In both, the box and the light the network is told to produce are those of x: whatever tolerance is asked later, the
 plan turns it into a box and a light, and obeying them is all the network has to learn.
@@ -34,10 +36,10 @@ from .bank import Bank, Observation, Plan, build_bank, cut_out, make_plan, obser
 from .config import Config, DataCfg, ModelCfg, TrainCfg
 from .field_model import FieldWTM
 from .judge import Judge
-from .paste import paste
+from .paste import paste, rough_shadows, shadow_zone
 from .token_model import TokenWTM
 from .tolerance import Tolerances
-from .worlds import Scenes, Worlds, draw_layouts, make_worlds, render
+from .worlds import Scenes, Worlds, box_sides, draw_layouts, make_worlds, render
 
 TRAIN_WORLDS, VAL_WORLDS, UNSEEN_WORLDS, JUDGE_WORLDS = 1000, 3000, 2000, 4000     # seeds of make_worlds
 ANYWHERE = Tolerances(position=float("inf"), size=float("inf"), light=float("inf"))
@@ -57,7 +59,7 @@ def build_model(cfg: ModelCfg) -> nn.Module:
     """The network a config describes, with random weights from torch's global generator."""
     if cfg.kind == "judge":
         return Judge()
-    return {"token": TokenWTM, "field": FieldWTM}[cfg.kind](cfg.whole_world)
+    return TokenWTM(cfg.whole_world) if cfg.kind == "token" else FieldWTM(cfg.whole_world, cfg.keep_input)
 
 
 def make_batch(worlds: Worlds, cfg: DataCfg, g: torch.Generator, needs_picture: bool) -> Batch:
@@ -76,7 +78,11 @@ def make_batch(worlds: Worlds, cfg: DataCfg, g: torch.Generator, needs_picture: 
         out = make_plan(truth, away_bank, row, ANYWHERE, cfg.k)
         relit = torch.rand(len(row), 1, generator=g) < 0.5
         out = replace(out, light=torch.where(relit, out.light, truth.light))
-        picture, pasted = paste(target, truth, out, away_bank)
+        erase = shade = None
+        if cfg.fake_shadows:
+            erase = shadow_zone(truth, box_sides(scenes.log_size, scenes.log_aspect)[..., 0])
+            shade = rough_shadows(truth, out, g)
+        picture, pasted = paste(target, truth, out, away_bank, erase, shade)
         seen = replace(truth, meaning=foreign, bottom=out.bottom, log_size=out.log_size, light=out.light,
                        visible=pasted)
     else:

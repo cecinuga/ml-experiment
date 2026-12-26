@@ -6,6 +6,7 @@ this way and what they gave, read the [README](../README.md) first. Run every co
 
 **Contents:** [Quick start](#quick-start) · [Setup](#setup) · [Training](#training-trainpy) ·
 [Watching it in MLflow](#watching-it-in-mlflow) · [Scoring and drawing](#scoring-and-drawing-evaluatepy) ·
+[One transformation at a time](#one-transformation-at-a-time-shape_or_colourpy) ·
 [Checks on real data](#checks-on-real-data) · [The knobs, in Python](#the-knobs-in-python) · [Tests](#tests) ·
 [Layout](#layout)
 
@@ -37,11 +38,13 @@ counterpart, the paste baseline and both models side by side.
 ## Training: `train.py`
 
 ```bash
-# the comparison of the README, seed 0; repeat with run.seed=1
+# the comparison of the README, seed 0; repeat with run.seed=1 (the last command is the first version of Field WTM)
 uv run scripts/train.py --set run.seed=0
 uv run scripts/train.py --set run.seed=0 --set model.kind=field
 uv run scripts/train.py --set run.seed=0 --set data.follow=0                                   # ablation: other entities only
 uv run scripts/train.py --set run.seed=0 --set data.follow=0 --set model.whole_world=true      # ablation: one code per world
+uv run scripts/train.py --set run.seed=0 --set model.kind=field --set data.fake_shadows=false  # ablation: leaked shadows
+uv run scripts/train.py --set run.seed=0 --set model.kind=field --set data.fake_shadows=false --set model.keep_input=false
 uv run scripts/train.py --set run.name=judge --set model.kind=judge --set data.worlds=500 --set train.steps=2000
 ```
 
@@ -51,6 +54,8 @@ Every setting is a field of [`wtm/config.py`](../wtm/config.py), with its commen
 |---|---|---|
 | `model.kind` | `token` | `token` = proposal A, `field` = proposal B, `judge` = the ruler of the tolerance test |
 | `model.whole_world` | `false` | every object gets the average of the whole bank instead of its own matches |
+| `model.keep_input` | `true` | Field WTM: the output is the input times a gain, with new paint only where a mask asks for it |
+| `data.fake_shadows` | `true` | Field WTM: the training inputs hold rough shadows instead of the answer's own |
 | `data.follow` | `1.0` | share of the training objects whose best match is a damaged cut-out of the target itself |
 | `data.worlds` | `100` | how many worlds the training sees |
 | `data.k` | `4` | entities retrieved per object in training |
@@ -92,6 +97,15 @@ Checkpoints that differ only in the seed are averaged, and `~` shows the distanc
 | `--sheets FOLDER` | none | only draw the first six scenes of worlds never seen |
 | `--out FILE` | none | every number as JSON |
 
+## One transformation at a time: `shape_or_colour.py`
+
+```bash
+uv run scripts/shape_or_colour.py checkpoints/token-seed*.pt --sheet outputs/parts.png
+```
+
+Token WTM keeps shape and colour in two parts of its code. This script takes the shape of one entity and the colours of
+its match in another world, prints which of the two the drawing resembles, and draws eight pairs.
+
 ## Checks on real data
 
 Two questions the drawn worlds can't answer have their own scripts. Both print their download address with `--help`.
@@ -99,6 +113,7 @@ Two questions the drawn worlds can't answer have their own scripts. Both print t
 ```bash
 uv run scripts/purpose_matching.py ../datasets/words --show             # does a car find a carriage? (0.8 GB download)
 uv run scripts/silhouettes.py ../datasets/coco/annotations_trainval2017.zip    # how alike are two real cars? (241 MB)
+uv run scripts/purpose_matching.py ../datasets/words --coco ../datasets/coco/annotations_trainval2017.zip   # pictures as prompts
 ```
 
 ## The knobs, in Python
@@ -118,7 +133,15 @@ t = transfer_set(make_worlds(20, seed=2000), n=8, per_purpose=5, seed=7)
 strict = run(network_transfer(net), t, Tolerances())                                    # the input's geometry
 free = run(network_transfer(net), t, Tolerances(size=float("inf")))                     # the world's natural sizes
 one = run(network_transfer(net), t, Tolerances(size=0.1, position=0.2, light=0.1), k=1) # one match, small freedom
+picky = run(network_transfer(net), t, Tolerances(purpose=0.5))                          # no analogue: keep the object
 ```
+
+| Threshold | Unit | 0 means | `inf` means |
+|---|---|---|---|
+| `position` | object sizes | the input's place | the height above the ground that is usual in the world |
+| `size` | change of the log size, 0.1 is about 10% | the input's size | the world's natural size |
+| `light` | change of the log gain and of the direction | the input's light | the world's usual light |
+| `purpose` | cosine distance to the nearest entity, default 2 | keep every object that has no perfect match | replace everything |
 
 ## Tests
 
