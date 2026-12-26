@@ -4,11 +4,11 @@
     objects -> plan (closed form) -> codes from the world bank -> feature patches, placed at the plan's boxes --^
 
 The network sees the input picture, and its output is that picture times a predicted gain, with new paint only where a
-predicted mask asks for it. So keeping is the default: what no segmenter reported survives unless the network decides to
-change it. (A first version painted every pixel anew. It learned to ignore the picture and lost those details:
-`model.keep_input=false`.) Shadows, contacts and borders are painted together with the objects. The price: nothing is
-structural. Position, size, light and coherence with the world are taught by the training inputs (`paste.py`) and by the
-losses, and can only be checked afterwards.
+predicted mask asks for it. That was meant to make keeping the default. It does not: painting costs nothing in the loss,
+so after training the mask is on nearly everywhere and what no segmenter reported is painted over, as it is by the
+version without gain and mask (`model.keep_input=false`). `paste.keep_detail` puts it back afterwards. Shadows, contacts
+and borders are painted together with the objects. The price: nothing is structural. Position, size, light and coherence
+with the world are taught by the training inputs (`paste.py`) and by the losses, and can only be checked afterwards.
 """
 
 from __future__ import annotations

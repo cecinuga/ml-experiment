@@ -4,6 +4,8 @@ It has two jobs. It is the baseline a network has to beat (world-swap.v0.1 works
 inputs of proposal B: a real scene of world b, crudely sent to world a, is a synthetic input whose correct answer is the
 real scene. Its mistakes (old shadows, damaged cut-outs, missing new shadows) are then on the input side only, where a
 network learns to undo them, never on the target side, where it would learn to make them.
+
+`keep_detail` is the last step after either network, and has no weights either.
 """
 
 from __future__ import annotations
@@ -14,6 +16,9 @@ from torch import Tensor
 
 from .bank import Bank, Observation, Plan, pick
 from .worlds import OBJECTS, SIZE, shading
+
+
+DETAIL = 15         # pixels: the widest that did not make the bare ground worse on the validation worlds
 
 
 def place(layers: Tensor, bottom: Tensor, sides: Tensor, oversample: int = 2) -> Tensor:
@@ -111,6 +116,25 @@ def rough_shadows(seen: Observation, plan: Plan, g: torch.Generator) -> Tensor:
     dark = ((1 - r) / draw(0.1, 0.6)[..., None, None] + 0.5).clamp(0, 1) * draw(0.25, 0.6)[..., None, None]
     dark = (dark * seen.present[..., None, None]).amax(1, keepdim=True)
     return 1 - dark * ground_mask(seen.horizon)
+
+
+def keep_detail(picture: Tensor, cover: Tensor, image: Tensor, seen: Observation, plan: Plan,
+                scale: int = DETAIL) -> Tensor:
+    """Where nothing had to change, put the input's fine detail back into a network's picture. No learned weight.
+
+    Something had to change where an object is or was, and around the feet of either, where shadows go. Everywhere else
+    the picture is multiplied by the input over its own local mean, `scale` pixels wide: the network decides the colour
+    of the new ground, the input what lies on it. So what no segmenter reported survives by construction."""
+    old = (seen.visible.amax(-2) > 0.05).sum(-1)                            # width in pixels
+    changed = shadow_zone(seen, old) | shadow_zone(seen, plan.sides[..., 0]) | (
+        torch.maximum(seen.visible.amax(1, keepdim=True), cover) > 0.05)
+    free = 1 - F.max_pool2d(changed.float(), 3, 1, 1)
+    below = (ground_mask(seen.horizon) > 0.5).float()
+    detail = torch.ones_like(image)
+    for region in (below * free, (1 - below) * free):                       # never across the horizon
+        near, share = (F.avg_pool2d(x * region, scale, 1, scale // 2) for x in (image, torch.ones_like(image)))
+        detail = torch.where(region > 0, image * share / near.clamp_min(1e-3 * share).clamp_min(1e-6), detail)
+    return (picture * detail).clamp(0, 1)
 
 
 def replaced(seen: Observation, plan: Plan) -> Tensor:

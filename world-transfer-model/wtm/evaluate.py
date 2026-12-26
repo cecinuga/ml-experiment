@@ -16,7 +16,7 @@ from torch import Tensor
 
 from .bank import Bank, Observation, Plan, build_bank, make_plan, observe
 from .judge import Judge, alone, measure_box
-from .paste import paste
+from .paste import keep_detail, paste
 from .tolerance import Tolerances, project
 from .worlds import (CROP, OBJECTS, SHADOW, SIZE, VARIETY, Scenes, Worlds, box_sides, draw_layouts, draw_marks,
                      natural_geometry, paint, parts_of, render, _below)
@@ -76,8 +76,12 @@ def paste_transfer(image: Tensor, seen: Observation, plan: Plan, bank: Bank) -> 
     return paste(image, seen, plan, bank)[0]
 
 
-def network_transfer(net: torch.nn.Module) -> Transfer:
-    return lambda image, seen, plan, bank: net(image, seen, plan, bank)[0]
+def network_transfer(net: torch.nn.Module, detail: bool = False) -> Transfer:
+    """The network alone, or followed by `keep_detail`."""
+    def transfer(image: Tensor, seen: Observation, plan: Plan, bank: Bank) -> Tensor:
+        picture, cover = net(image, seen, plan, bank)
+        return keep_detail(picture, cover, image, seen, plan) if detail else picture
+    return transfer
 
 
 def picture_scores(out: Tensor, t: TransferSet, tol: Tolerances) -> dict[str, float]:

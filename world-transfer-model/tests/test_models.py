@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import torch
+import torch.nn.functional as F
 from torch import nn
 
 import wtm
@@ -15,11 +16,11 @@ from wtm.bank import make_plan
 from wtm.config import Config
 from wtm.field_model import FieldWTM
 from wtm.layers import CropEncoder, EntityMixer
-from wtm.paste import compose, paste, place, visible_parts
+from wtm.paste import compose, keep_detail, paste, place, shadow_zone, visible_parts
 from wtm.tolerance import Tolerances
 from wtm.token_model import TokenWTM, fill_box
 from wtm.training import make_batch, training_loss
-from wtm.worlds import CROP, PURPOSES, SIZE, depth_scale
+from wtm.worlds import CROP, PURPOSES, SIZE, depth_scale, draw_marks
 
 MODELS = [TokenWTM, FieldWTM]
 
@@ -101,14 +102,33 @@ def test_an_object_without_an_analogue_is_kept(net, transfers):
     assert change[kept].max() < 1e-3 and change[other].mean() > 0.05
 
 
-def test_field_model_keeps_the_input_by_default(transfers):
-    """With a gain of 1 and nothing to paint, the output is the input: unreported details survive unless changed."""
+def test_field_model_can_return_its_input(transfers):
+    """With a gain of 1 and nothing to paint, the output is the input. (Training does not lead there.)"""
     net = FieldWTM()
     nn.init.zeros_(net.unet.last.weight)
     net.unet.last.bias.data = torch.tensor([0.0] * 7 + [-30.0])             # the last channel says where to paint
     out = run(net, transfers)[0]
     assert torch.allclose(out, transfers.image, atol=1e-6)
     assert run(FieldWTM(keep_input=False), transfers)[0].shape == out.shape
+
+
+def test_detail_is_kept_where_nothing_changed(transfers):
+    """A repainted, spotless picture gets the input's spots back, and is untouched where objects and shadows are."""
+    t = transfers
+    plan = make_plan(t.seen, t.bank, t.row, Tolerances())
+    spotless = torch.full_like(t.image, 0.5)
+    cover = torch.zeros_like(t.image[:, :1])
+    out = keep_detail(spotless, cover, t.image, t.seen, plan)
+    zone = shadow_zone(t.seen, plan.sides[..., 0]) | (t.visible.sum(1, keepdim=True) > 0.05)
+    assert torch.equal(out[zone.expand_as(out)], spotless[zone.expand_as(out)])
+    marks = draw_marks(t.scenes)
+    around = F.max_pool2d((marks < 0.8).float(), 5, 1, 2) > 0
+    free = F.max_pool2d(zone.float(), 9, 1, 4) == 0
+    spot, bare = free & (marks < 0.8), free & around & (marks > 0.999)
+    grey = out.mean(1, keepdim=True)
+    assert spot.sum() > 20 and grey[spot].mean() < 0.85 * grey[bare].mean()
+    everywhere = keep_detail(spotless, torch.ones_like(cover), t.image, t.seen, plan)
+    assert torch.equal(everywhere, spotless)                                # new objects are never touched
 
 
 def test_untrained_mixer_copies_the_best_match():

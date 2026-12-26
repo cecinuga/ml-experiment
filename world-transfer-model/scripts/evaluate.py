@@ -25,7 +25,7 @@ EXAMPLES = """examples:
   uv run scripts/evaluate.py checkpoints/token-seed0.pt --judge checkpoints/judge.pt --out results.json
   uv run scripts/evaluate.py checkpoints/token-seed0.pt checkpoints/field-seed0.pt --sheets outputs"""
 TOLERANCES = [0.0, 0.05, 0.1, 0.2, 0.3, 0.5]
-NAMES = {"token": "A: Token", "field": "B: Field"}
+NAMES = {"token + detail": "A: Token", "field + detail": "B: Field"}
 
 
 def summarise(rows: list[dict[str, float]]) -> dict[str, list[float]]:
@@ -48,10 +48,11 @@ def sheet(columns: dict[str, torch.Tensor], path: Path, zoom: int = 3, header: i
 
 
 def draw(transfers: dict, folder: Path, scenes: int = 6, k: int = 4) -> None:
-    """The first scenes of worlds never seen, not picked by hand: every method at tolerance 0, then the size knob."""
+    """The first scenes of worlds never seen, not picked by hand: every method at tolerance 0, then the size
+    knob. The networks are drawn with `keep_detail`."""
     t = transfer_set(make_worlds(20, UNSEEN_WORLDS), scenes, 5, seed=7)
     ways = {NAMES.get(name, name.split(",")[0]): group[0] for name, group in transfers.items()
-            if name != "unchanged input"}
+            if name != "unchanged input" and f"{name} + detail" not in transfers}
     exact = render(counterpart(t, Tolerances()), t.worlds)[0]
     sheet({"input": t.image, "true counterpart": exact} | {n: run(f, t, Tolerances(), k) for n, f in ways.items()},
           folder / "transfers.png")
@@ -78,7 +79,9 @@ def main() -> None:
     transfers["unchanged input"].append(lambda image, *_: image)
     transfers["paste, no learned weights"].append(paste_transfer)
     for path in a.checkpoints:
-        transfers[path.stem.rsplit("-seed", 1)[0]].append(network_transfer(load_checkpoint(path)))
+        net, name = load_checkpoint(path), path.stem.rsplit("-seed", 1)[0]
+        transfers[name].append(network_transfer(net))
+        transfers[f"{name} + detail"].append(network_transfer(net, detail=True))
     if a.sheets:
         draw(transfers, a.sheets, k=a.k)
         return

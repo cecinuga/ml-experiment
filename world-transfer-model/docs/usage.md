@@ -54,7 +54,7 @@ Every setting is a field of [`wtm/config.py`](../wtm/config.py), with its commen
 |---|---|---|
 | `model.kind` | `token` | `token` = proposal A, `field` = proposal B, `judge` = the ruler of the tolerance test |
 | `model.whole_world` | `false` | every object gets the average of the whole bank instead of its own matches |
-| `model.keep_input` | `true` | Field WTM: the output is the input times a gain, with new paint only where a mask asks for it |
+| `model.keep_input` | `true` | Field WTM: the output is the input times a gain, with new paint where a mask asks for it |
 | `data.fake_shadows` | `true` | Field WTM: the training inputs hold rough shadows instead of the answer's own |
 | `data.follow` | `1.0` | share of the training objects whose best match is a damaged cut-out of the target itself |
 | `data.worlds` | `100` | how many worlds the training sees |
@@ -78,7 +78,9 @@ uv run scripts/evaluate.py checkpoints/token-seed*.pt checkpoints/field-seed*.pt
 uv run scripts/evaluate.py checkpoints/token-seed0.pt checkpoints/field-seed0.pt --sheets outputs
 ```
 
-Checkpoints that differ only in the seed are averaged, and `~` shows the distance between the seeds. The columns:
+Checkpoints that differ only in the seed are averaged, and `~` shows the distance between the seeds. Every network has
+two rows: alone, and `+ detail`, followed by the step that puts the input's fine detail back where nothing changed. The
+README's results and the drawings are with it. The columns:
 
 | Column | Meaning | Best |
 |---|---|---|
@@ -127,7 +129,7 @@ from wtm.tolerance import Tolerances
 from wtm.training import load_checkpoint
 from wtm.worlds import make_worlds
 
-net = load_checkpoint("checkpoints/token-seed0.pt")
+net = load_checkpoint("checkpoints/token-seed0.pt")             # network_transfer(net, detail=True) adds the last step
 t = transfer_set(make_worlds(20, seed=2000), n=8, per_purpose=5, seed=7)
 
 strict = run(network_transfer(net), t, Tolerances())                                    # the input's geometry
@@ -155,7 +157,7 @@ uv run pytest                                               # synthetic data, ab
 |---|---|
 | `wtm/worlds.py` | the drawn worlds and the renderer |
 | `wtm/bank.py`, `wtm/tolerance.py` | the shared part: bank, matching, plan, thresholds. No weights |
-| `wtm/paste.py` | the baseline, which also writes the training inputs of proposal B |
+| `wtm/paste.py` | the baseline, which also writes the training inputs of proposal B, and the last step `keep_detail` |
 | `wtm/layers.py` | encoder of cut-outs and entity mixer, used by both models |
 | `wtm/token_model.py`, `wtm/field_model.py` | proposal A, proposal B |
 | `wtm/training.py`, `wtm/config.py` | losses, batches, training loop, settings |
