@@ -7,8 +7,8 @@ this way and what they gave, read the [README](../README.md) first. Run every co
 **Contents:** [Quick start](#quick-start) · [Setup](#setup) · [Training](#training-trainpy) ·
 [Watching it in MLflow](#watching-it-in-mlflow) · [Scoring and drawing](#scoring-and-drawing-evaluatepy) ·
 [One transformation at a time](#one-transformation-at-a-time-shape_or_colourpy) ·
-[Checks on real data](#checks-on-real-data) · [The knobs, in Python](#the-knobs-in-python) · [Tests](#tests) ·
-[Layout](#layout)
+[The photo dataset](#the-photo-dataset-get_datasetpy) · [Checks on real data](#checks-on-real-data) ·
+[The knobs, in Python](#the-knobs-in-python) · [Tests](#tests) · [Layout](#layout)
 
 ## Quick start
 
@@ -118,6 +118,27 @@ uv run scripts/silhouettes.py ../datasets/coco/annotations_trainval2017.zip    #
 uv run scripts/purpose_matching.py ../datasets/words --coco ../datasets/coco/annotations_trainval2017.zip   # pictures as prompts
 ```
 
+## The photo dataset: `get_dataset.py`
+
+```bash
+uv run scripts/get_dataset.py                               # dataset/train, dataset/val, dataset/test: about 3 GB, minutes
+uv run scripts/get_dataset.py --sheet outputs/dataset.jpg   # draw examples of what is there
+```
+
+Real photos sorted by world, with every object cut out and named. Training does not read them yet. What they are, why
+the split looks the way it does and how to add a world: [`docs/dataset.md`](dataset.md).
+
+| Option | Default | What it does |
+|---|---|---|
+| `--train N`, `--val N`, `--test N` | `1000`, `100`, `-1` | photos of each world in each folder; -1 is all there are, 0 leaves the folder out |
+| `--side PX` | `512` | long side of the stored photos |
+| `--seed N` | `0` | which photos a limit keeps |
+| `--worlds FILE` | `configs/worlds.toml` | the worlds to look for |
+| `--out FOLDER` | `dataset` | where train, val and test go. A folder that is complete is never overwritten |
+| `--raw FOLDER` | `dataset/raw` | where the label archives are kept, 2.4 GB |
+| `--threads N` | `32` | parallel downloads |
+| `--sheet FILE` | none | only draw random photos of each world of `--out`, with their objects tinted and named |
+
 ## The knobs, in Python
 
 The thresholds and k are arguments of the plan, so the same network answers all of these:
@@ -162,4 +183,5 @@ uv run pytest                                               # synthetic data, ab
 | `wtm/token_model.py`, `wtm/field_model.py` | proposal A, proposal B |
 | `wtm/training.py`, `wtm/config.py` | losses, batches, training loop, settings |
 | `wtm/evaluate.py`, `wtm/judge.py` | scores, and the small network that measures boxes on pictures |
+| `scripts/get_dataset.py`, `configs/worlds.toml` | the photo dataset, and which worlds it looks for |
 | `docs/architecture-draft.md` | the definition of the task both models start from |
