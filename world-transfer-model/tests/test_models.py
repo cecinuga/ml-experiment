@@ -211,3 +211,23 @@ def test_one_batch_can_be_learned(worlds, kind):
         nn.utils.clip_grad_norm_(net.parameters(), cfg.train.grad_clip)     # as in training
         opt.step()
     assert terms["picture"].item() < 0.4 * first
+
+
+def test_the_readme_gives_the_real_numbers():
+    """The tables of the README: the weights of every part, and every setting it names, as in the code."""
+    nets, parts, settings, config = (TokenWTM(), FieldWTM()), set(), set(), Config()
+    for line in (Path(__file__).parents[1] / "README.md").read_text("utf-8").splitlines():
+        cells = [c.strip(" *") for c in line.strip("|").split("|")]
+        name = cells[0].strip("`")
+        if not line.startswith("| `") and cells[0] not in ("all", "learned weights"):
+            continue
+        section, _, key = name.partition(".")
+        if hasattr(config, section):
+            assert float(cells[1].replace(",", "")) == getattr(getattr(config, section), key), name
+            settings.add(name)
+        else:
+            for net, said in zip(nets, cells[-2:]):
+                part = net if name in ("all", "learned weights") else dict(net.named_modules()).get(name)
+                assert (f"{sum(p.numel() for p in part.parameters()):,}" if part else "") == said, name
+            parts.add(section)
+    assert parts >= {n for net in nets for n, _ in net.named_children()} and len(settings) >= 10
