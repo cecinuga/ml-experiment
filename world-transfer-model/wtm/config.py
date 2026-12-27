@@ -17,7 +17,7 @@ class RunCfg:
     threads: int = 0            # torch CPU threads, 0 = all cores
     bfloat16: bool = False      # half precision: faster on CPUs with AMX or AVX512-BF16, slower on others
     ckpt_dir: str = "checkpoints"
-    tracking_uri: str = ""      # "" = MLFLOW_TRACKING_URI if set, else ../mlruns/mlflow.db
+    tracking_uri: str = "sqlite:////home/cecinuga/.training/mlflow.db"      # "" = MLFLOW_TRACKING_URI if set, else ../mlruns/mlflow.db
     experiment: str = "world-transfer-model"
 
 
