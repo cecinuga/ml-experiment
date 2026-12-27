@@ -15,9 +15,9 @@ are built this way, and what a test on drawn worlds says about them, including w
 trained on photos yet. The commands are in the [usage guide](docs/usage.md).
 
 **Contents:** [Three decisions](#three-decisions-before-any-network) · [Proposal A](#proposal-a-token-wtm) · [Proposal
-B](#proposal-b-field-wtm) · [The last step](#the-last-step-for-both) · [The test](#the-test) · [Results](#results) ·
-[What did not work](#what-did-not-work) · [Limits](#limits) · [How it was tested](#how-it-was-tested) ·
-[References](#references)
+B](#proposal-b-field-wtm) · [The last step](#the-last-step-for-both) · [Architecture](#architecture) ·
+[Training](#training) · [The test](#the-test) · [Results](#results) · [What did not work](#what-did-not-work) ·
+[Limits](#limits) · [How it was tested](#how-it-was-tested) · [References](#references)
 
 ## Three decisions before any network
 
@@ -101,6 +101,112 @@ Neither network keeps what no segmenter reported, a stain on the road for exampl
 weights: `output · input / local mean of the input`, everywhere except where an object is or was and around its feet,
 where shadows go ([`keep_detail`](wtm/paste.py)). The network decides the colour of the new ground, the input what lies
 on it. The local mean is 15 pixels wide, chosen on worlds that are not in the tables below.
+
+## Architecture
+
+| | A: Token WTM | B: Field WTM |
+|---|---:|---:|
+| learned weights | 367,077 | 848,777 |
+| size on disk, 32-bit floats | 1.5 MB | 3.4 MB |
+| multiply-adds per picture | 245 M | 587 M |
+| time per picture, network alone | 17 ms | 32 ms |
+| time per picture, with the plan and the last step | 28 ms | 43 ms |
+| what a pixel depends on | the codes of its object; for shadows, 68 × 68 pixels around it | 70 × 70 pixels around it, and averages of the whole picture (GroupNorm) |
+
+For one picture of 64 × 64 with four objects and a world of 30 entities, on one core at 2.8 GHz. The multiply-adds are
+those of the layers with weights. 66 M of them encode the world. They are the same for every picture of that world, so
+they could be done once (the code does not do that yet).
+
+**Where the weights are.** Encoder and mixer ([`layers.py`](wtm/layers.py)) have the same shape in both models and are
+trained separately. The rest is in [`token_model.py`](wtm/token_model.py) and [`field_model.py`](wtm/field_model.py).
+
+| Part | From → to | Layers | A | B |
+|---|---|---|---:|---:|
+| `encoder.shape` | silhouette and grey relief of a cut-out → 32 numbers | 3 convolutions with stride 2 (24, 48, 64 channels), linear | 71,384 | 71,384 |
+| `encoder.colour` | colours of a cut-out → 24 numbers | 3 convolutions with stride 2 (24, 32, 32), linear | 29,392 | 29,392 |
+| `mixer` | codes of the k matches → code of the new entity | 2 MLPs, 128 hidden units | 58,936 | 58,936 |
+| `decoder` | code → cut-out of 32 × 32 with transparency | linear, 3 × (double the size, convolution) (64, 48, 32), convolution | 185,620 | |
+| `shadow` | where objects stand, and the light → shadows | at half size: convolution, 4 dilated ones (24 channels, dilation 1, 2, 4, 8), convolution | 21,745 | |
+| `patches` | code → patch of 16 × 16 with 24 features | linear, 2 × (double the size, convolution) (48, 48), convolution | | 108,073 |
+| `stuff` | codes of ground and sky → 24 features each | linear | | 1,368 |
+| `unet` | 64 channels of 64 × 64 → gain, paint, mask, coverage | 3 levels (32, 64, 96 channels), 6 residual blocks | | 579,624 |
+| **all** | | | **367,077** | **848,777** |
+
+The convolutions are 3 × 3, except a few of 1 × 1 and 2 × 2 that only change the number of channels or the size. The
+activation is GELU. Only the residual blocks of the U-Net normalise, with GroupNorm in 8 groups.
+
+**What has no weights:** the search for the matches, the thresholds, placing, lighting and stacking the objects, the
+last step, and the world itself. A new world is new data and never a new weight.
+
+**Weights and work are different costs.** Weights do not grow with the picture. Work does, and not in the same way. A
+spends 64% of its multiply-adds in the decoder, which draws a cut-out of 32 × 32 per object, however large the picture
+is. Only its small shadow part, 22 M, runs on every pixel. B spends 84% in the U-Net, which runs on every pixel, however
+many objects there are. So a larger picture costs B much more than A, and a crowd costs A more than B.
+
+**Hyperparameters of the networks**
+
+| | Value | What it decides |
+|---|---|---|
+| code of an entity | 32 for the shape, 24 for the colours | how much of a cut-out survives the bottleneck |
+| purpose | a vector of 16 | the search key, given and not learned |
+| cut-out | 32 × 32, colours without their light, and transparency | the finest detail that A can draw |
+| `data.bank_per_purpose` | 5 | entities of each of the 6 purposes in a world; ground and sky are added |
+| `data.k` | 4 | matches per object in training; any number works at inference |
+
+**Chosen at inference, without training:** `k`; the thresholds on position, size and light, from 0 (keep the input's) to
+infinity (take the world's); and the distance in purpose beyond which an object has no counterpart and stays as it is.
+
+## Training
+
+Neither model ever sees a pair, the same scene in two worlds. Both rebuild scenes of one world out of parts of that same
+world. So far the scenes are drawn ones ([the test](#the-test)). One step ([`training.py`](wtm/training.py)):
+
+1. **Draw** 32 new scenes, 4 in each of 8 worlds, and a new bank for each world. Nothing repeats, a run sees 96,000
+   scenes.
+2. **Hide the answer.** A gets the layout of the scene (boxes, light), with the purposes as another world would express
+   them, and no picture. B gets a picture: the scene pasted into another world, without its true shadows.
+3. **Give each object its matches.** The best one is a cut-out of the object itself, damaged like a real one: a third of
+   them lost a side, the light was removed with an error of 8%, there is noise. The others are other entities of its
+   kind.
+4. **Rebuild** the scene, compare it with the original, and correct the weights.
+
+Why this teaches a transfer: the only way to a low loss is to draw what the bank holds, where the plan says. The network
+is never told which world that is. At inference the bank is the new world's, and the job is the same.
+
+```
+loss = picture + 0.5 · cover + 0.5 · rebuild (A only)
+```
+
+- `picture`: mean absolute error of the colours. A pixel where an object is or was counts 5 times.
+- `cover`: the same error between the pixels that the output's objects cover and the masks of the original's objects. On
+  photos those masks come from a segmenter.
+- `rebuild`: a cut-out of the bank must survive encoder and decoder. It teaches the codes directly, whatever the scene.
+
+| Setting ([`config.py`](wtm/config.py)) | Value | |
+|---|---|---|
+| `train.steps` | 3,000 | one batch each |
+| `data.batch_worlds` | 8 | worlds per step |
+| `data.scenes_per_world` | 4 | so a batch is 32 scenes |
+| `data.worlds` | 100 | training worlds; 12 others validate, and 20 others are the test |
+| `train.lr` | 0.002 | the peak, with AdamW; then a cosine down to 5% of it |
+| `train.warmup` | 200 | steps of linear warm-up |
+| `train.weight_decay` | 0.01 | AdamW's pull of the weights towards 0 |
+| `train.grad_clip` | 1 | largest norm of the gradient |
+| `train.object_weight` | 4 | extra weight of the pixels of objects |
+| `train.w_cover` | 0.5 | weight of `cover` in the loss |
+| `train.w_rebuild` | 0.5 | weight of `rebuild` |
+
+What a run costs, and how it learns:
+
+| | A: Token WTM | B: Field WTM |
+|---|---:|---:|
+| time for a run, one core at 2.1 GHz | 30 min | 67 min |
+| peak memory | 1.1 GB | 1.4 GB |
+| error on the validation worlds (`picture`) after 1,000, 2,000, 3,000 steps | 0.049, 0.040, 0.038 | 0.051, 0.042, 0.039 |
+
+The mean of two seeds, which differ by less than 0.005 at 1,000 steps and by 0.001 at the end. The last row says how
+each model learns, not which one is better: where an object *was* depends on the input, and theirs differ. The
+[results](#results) compare them.
 
 ## The test
 
@@ -222,9 +328,9 @@ back marks and never touches objects or shadows; the training inputs do not hold
 a gradient; both models can learn one batch; and a smoke run of each network reaches MLflow and its checkpoint loads.
 
 The predictions were written before the runs, and the ones that failed are above. Everything ran on 4 cores of an Intel
-Xeon at 2.1 GHz: 3,000 steps take about 35 minutes for Token WTM and 70 for Field WTM on one core each. At the size
-planned for photos (untrained, 12 objects) A draws its cut-outs in 85 ms, once per object, and its shadows in 5 ms per
-frame at 240 × 424. B's network takes 26 ms per frame on a 60 × 108 grid, without the encoder and decoder around it.
+Xeon at 2.1 GHz. At the size planned for photos (untrained, 12 objects) A draws its cut-outs in 85 ms, once per object,
+and its shadows in 5 ms per frame at 240 × 424. B's network takes 26 ms per frame on a 60 × 108 grid, without the
+encoder and decoder around it.
 
 ## References
 
