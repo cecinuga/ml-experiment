@@ -1,6 +1,7 @@
 """The photo dataset: which world a photo is of, how two sets of labels become one map, and an honest split.
 
-Everything runs on tiny label files written here. Nothing is downloaded."""
+Then what a second run does: it finds out what is there and goes on from it. Everything runs on tiny label files
+written here. Nothing is downloaded."""
 
 from __future__ import annotations
 
@@ -161,11 +162,12 @@ def fake_coco(raw: Path) -> None:
         captions[f"annotations/captions_{split}2017.json"] = {
             "licenses": [{"id": 1, "url": "http://licence"}],
             "images": [{"id": i, "height": H, "width": W, "license": 1, "flickr_url": f"http://{i}"} for i in photos],
-            "annotations": [{"image_id": i, "caption": f"cars in the {w}"} for i, w in photos.items() for _ in range(5)]}
+            "annotations": [{"image_id": i, "caption": f"cars in the {w}"} for i, w in photos.items()] * 5}
         panoptic[f"annotations/panoptic_{split}2017.json"] = {"annotations": [
             {"image_id": i, "segments_info": [
                 {"id": s, "category_id": c, "iscrowd": 0, "area": int((ids == s).sum())}
-                for s, c in ((11, 1), (70000, 1), (20, 2 if w == "street" else 3), (40, 4))]} for i, w in photos.items()],
+                for s, c in ((11, 1), (70000, 1), (20, 2 if w == "street" else 3), (40, 4))]}
+            for i, w in photos.items()],
             "categories": CATEGORIES}
         lvis[split] = {"annotations": [{"image_id": i, "category_id": 7, "segmentation": [box(64, 5, 10, 30)]}
                                        for i in photos], "categories": [{"id": 7, "name": "streetlight"}]}
@@ -183,44 +185,153 @@ def fake_photo(split: str, photo_id: int) -> bytes:
     return cv2.imencode(".jpg", image)[1].tobytes()
 
 
-def test_from_the_archives_to_the_folders(tmp_path, monkeypatch, capsys):
-    """The whole script on small archives: folders, files, labels, a second run, and the sheet."""
-    raw, out = tmp_path / "raw", tmp_path / "dataset"
-    raw.mkdir()
+@pytest.fixture
+def script(tmp_path, monkeypatch):
+    """The whole script on small archives: call it with options. `asked` are the photos it downloaded."""
+    (tmp_path / "raw").mkdir()
     (tmp_path / "worlds.toml").write_text(WORLDS)
-    fake_coco(raw)
-    asked = []
-    monkeypatch.setattr(gd, "photo_bytes", lambda split, i: asked.append(i) or fake_photo(split, i))
+    fake_coco(tmp_path / "raw")
 
-    def call(*options):
-        monkeypatch.setattr(sys, "argv", ["get_dataset.py", "--worlds", str(tmp_path / "worlds.toml"), "--raw", str(raw),
-                                          "--out", str(out), "--side", "40", *options])
-        gd.main()
+    class Script:
+        out, raw, worlds, asked, stop_at = tmp_path / "dataset", tmp_path / "raw", tmp_path / "worlds.toml", [], None
 
-    call("--val", "1", "--train", "-1")
-    scenes = {f: gd.read_scenes(out / f) for f in ("train", "val", "test")}
+        def __call__(self, *options, out=None):
+            self.asked.clear()
+            monkeypatch.setattr(sys, "argv", [
+                "get_dataset.py", "--worlds", str(self.worlds), "--raw", str(self.raw), "--out", str(out or self.out),
+                "--side", "40", "--threads", "1", *options])
+            gd.main()
+
+        def photo(self, split, photo_id):
+            if len(self.asked) == self.stop_at:
+                raise KeyboardInterrupt
+            self.asked.append(photo_id)
+            return fake_photo(split, photo_id)
+
+        def files(self, out=None):
+            """What a user of the dataset finds: the pictures and the lists."""
+            out = out or self.out
+            return {p.relative_to(out).as_posix(): p.read_bytes() for f in gd.FOLDERS for p in (out / f).rglob("*.*")}
+
+    script = Script()
+    monkeypatch.setattr(gd, "photo_bytes", script.photo)
+    return script
+
+
+def test_from_the_archives_to_the_folders(script, tmp_path, capsys):
+    script("--val", "1", "--train", "-1")
+    scenes = {f: gd.read_scenes(script.out / f) for f in ("train", "val", "test")}
     names = [s["image"] for f in scenes.values() for s in f]
     assert len(names) == len(set(names)) == 5 + 7                           # 6 + 8 photos, less the 2 grey ones
     assert {s["world"] for s in scenes["train"] + scenes["val"]} == {"city"}
     assert sorted(s["world"] for s in scenes["test"]) == ["city"] * 5 + ["snow"] * 2
     for folder, lines in scenes.items():
         for s in lines:
-            image, mask = cv2.imread(str(out / folder / s["image"])), cv2.imread(str(out / folder / s["mask"]), -1)
+            image = cv2.imread(str(script.out / folder / s["image"]))
+            mask = cv2.imread(str(script.out / folder / s["mask"]), -1)
             assert image.shape == (30, 40, 3) == (s["height"], s["width"], 3) and mask.shape == (30, 40)
-            assert [e["name"] for e in s["entities"]] == ["road" if s["world"] == "city" else "snow", "sky", "car", "car",
-                                                          "streetlight"]
+            ground = "road" if s["world"] == "city" else "snow"
+            assert [e["name"] for e in s["entities"]] == [ground, "sky", "car", "car", "streetlight"]
             assert [e["pixels"] for e in s["entities"]] == [int((mask == e["id"]).sum()) for e in s["entities"]]
             assert len(s["captions"]) == 5 and s["licence"] == "http://licence"
-    files = {p.relative_to(out).as_posix() for p in out.rglob("*.*g")}
-    assert files == {f"{f}/{s[k]}" for f, lines in scenes.items() for s in lines for k in ("image", "mask")}
+    pictures = {f"{f}/{s[k]}" for f, lines in scenes.items() for s in lines for k in ("image", "mask")}
+    assert set(script.files()) == pictures | {f"{f}/scenes.jsonl" for f in scenes}
     assert "city" in capsys.readouterr().out
-
-    with pytest.raises(SystemExit, match="already holds train, val, test"):
-        call()
-    (out / "test" / "scenes.jsonl").unlink()                                # as if the run had been stopped
-    asked.clear()
-    call("--train", "0", "--val", "0")
-    assert gd.read_scenes(out / "test") == scenes["test"]
-    assert asked == [103]                                                   # only the grey one is not on the disk
-    call("--sheet", str(tmp_path / "sheet.png"))
+    script("--sheet", str(tmp_path / "sheet.png"))
     assert cv2.imread(str(tmp_path / "sheet.png")).shape[0] == 2 * 224      # a row for each world
+
+
+@pytest.mark.parametrize("stop_at", [0, 1, 6, 13])
+def test_a_stopped_run_goes_on(script, tmp_path, capsys, stop_at):
+    """Stopped while it downloads photos: no photo is downloaded twice, and the end is the same, byte for byte."""
+    script("--val", "1", out=tmp_path / "at-once")
+    every = list(script.asked)
+    script.stop_at = stop_at
+    with pytest.raises(SystemExit, match="Run the same command again"):
+        script("--val", "1")
+    assert script.asked == every[:stop_at] and not list(script.out.rglob("scenes.jsonl"))
+    script.stop_at = None
+    capsys.readouterr()
+    script()                                                                # without --val: as in the last run
+    assert script.asked == every[stop_at:]
+    assert script.files() == script.files(tmp_path / "at-once")
+    assert f"downloaded {14 - stop_at} of {14 - stop_at} photos" in capsys.readouterr().out
+
+
+def test_stopped_while_it_draws_the_maps(script, tmp_path, monkeypatch):
+    script(out=tmp_path / "at-once")
+    draw, drawn = gd.draw_map, []
+
+    def stop(photo, *rest):
+        if len(drawn) == 7:
+            raise KeyboardInterrupt
+        drawn.append(photo.id)
+        return draw(photo, *rest)
+
+    monkeypatch.setattr(gd, "draw_map", stop)
+    with pytest.raises(SystemExit, match="Run the same command again"):
+        script()
+    monkeypatch.setattr(gd, "draw_map", draw)
+    script()
+    assert script.asked == [] and script.files() == script.files(tmp_path / "at-once")
+
+
+def test_a_complete_dataset_needs_neither_the_network_nor_the_labels(script, capsys):
+    script()
+    before = script.files()
+    for archive in script.raw.iterdir():
+        archive.unlink()
+    capsys.readouterr()
+    script()
+    said = capsys.readouterr().out
+    assert script.asked == [] and script.files() == before
+    assert "nothing to download" in said and "0 of 4 archives" in said and said.count("photos, complete") == 3
+    lost = next((script.out / "test").glob("*/*.jpg"))
+    lost.write_bytes(lost.read_bytes()[:-50])                               # half a photo is no photo
+    script("--check")
+    assert "7 photos, 1 to download" in capsys.readouterr().out and script.asked == [] and script.files() != before
+    script()
+    assert script.asked == [int(lost.stem)] and script.files() == before
+
+
+def test_a_lost_map_is_drawn_again(script, capsys):
+    script()
+    before = script.files()
+    for broken in (lambda p: p.unlink(), lambda p: p.write_bytes(p.read_bytes()[:20]), lambda p: p.write_bytes(b"")):
+        broken(next((script.out / "test").glob("*/*.png")))
+        script("--check")
+        assert "maps to draw" in capsys.readouterr().out
+        script()
+        assert script.asked == [] and script.files() == before
+
+
+def test_other_options_download_only_what_is_new(script, tmp_path, capsys):
+    script("--train", "2", "--val", "1")
+    small, asked = script.files(), list(script.asked)
+    script("--train", "-1")
+    assert len(script.asked) == 3 and not set(script.asked) & set(asked)    # 6 city photos in all, 3 were there
+    script("--train", "-1", "--val", "1", out=tmp_path / "at-once")
+    assert script.files() == script.files(tmp_path / "at-once")
+    script("--val", "3")                                                    # photos change folders
+    assert script.asked == []
+    script("--train", "2", "--val", "1")                                    # less: the others wait in spare/
+    assert script.asked == [] and script.files() == small
+    assert "They wait in" in capsys.readouterr().out and list((script.out / "spare").glob("city/*.jpg"))
+    script("--train", "-1")
+    assert script.asked == [] and script.files() == script.files(tmp_path / "at-once")
+    script.worlds.write_text(WORLDS.replace("[city]", "[town]"))            # the same photos under another world
+    script()
+    assert script.asked == [] and {s["world"] for s in gd.read_scenes(script.out / "train")} == {"town"}
+
+
+def test_photos_of_another_size_are_not_mixed(script):
+    script()
+    before = script.files()
+    with pytest.raises(SystemExit, match="long side of 40 pixels"):
+        script("--side", "20")
+    (script.out / "chosen.json").unlink()                                   # a folder of an older version of the script
+    with pytest.raises(SystemExit, match="Choose another --out"):
+        script("--side", "20")
+    assert {k: v for k, v in before.items() if k.endswith("jpg")}.items() <= script.files().items()
+    script()
+    assert script.files() == before

@@ -1,11 +1,12 @@
 # The photo dataset
 
 The two models were trained and scored on drawn worlds. This page is about the step after that: real photos, sorted by
-world, with every object cut out and named. One script builds them, [`scripts/get_dataset.py`](../scripts/get_dataset.py).
-Training does not read this dataset yet.
+world, with every object cut out and named. One script builds them,
+[`scripts/get_dataset.py`](../scripts/get_dataset.py). Training does not read this dataset yet.
 
 ```bash
 uv run scripts/get_dataset.py                               # fills dataset/train, dataset/val and dataset/test
+uv run scripts/get_dataset.py                               # again: checks them, and downloads only what is missing
 uv run scripts/get_dataset.py --sheet outputs/dataset.jpg   # look at it: random photos of each world, objects tinted
 ```
 
@@ -59,13 +60,16 @@ These are the defaults: at most 1,000 training photos per world, so that the cit
 
 ```
 dataset/
-  raw/                        the label archives, 2.4 GB; delete them when you are done
+  raw/                        the label archives, 2.4 GB; delete them once you are sure of the options
+  chosen.json                 the options of the last run, and the photos they chose for each folder
+  colourless.txt              the photos that turned out black and white
   train/
     scenes.jsonl              one line per photo
     beach/000000001234.jpg    the photo, long side 512 pixels
     beach/000000001234.png    its map: 0 is unlabelled, n is entity n of its line
     city/ farm/ forest/ ...
   val/  test/                 the same
+  spare/                      photos that earlier options chose and the last ones did not
 ```
 
 A line of `scenes.jsonl` has `image`, `mask`, `world`, `width`, `height`, the five `captions` (ready-made text prompts),
@@ -89,6 +93,47 @@ alpha = np.where(labels == entity["id"], 255, 0).astype(np.uint8)
 cv2.imwrite(f"{entity['name']}.png", np.dstack([photo, alpha])[y:y + h, x:x + w])      # transparent around it
 ```
 
+## Stop it, run it again
+
+The script does not remember how far it got. It looks. Every run compares two things, what the options ask for and what
+is on the disk, and does only the difference. A stopped run, a deleted photo and a wish for more photos are then the
+same case, and there is no separate "resume" that could go wrong. `--check` prints the comparison and stops there:
+
+```
+dataset holds:
+  labels  4 of 4 archives
+  train   5388 photos, maps to draw
+  val     579 photos, maps to draw
+  test    337 photos, 429 to download
+```
+
+The work has three steps, and each leaves a file that says it is done:
+
+1. **Choose.** Read the labels and pick the photos of each folder. The names go into `chosen.json`, so the next run
+   knows what is missing without reading a gigabyte of labels again.
+2. **Download** every chosen photo that is not there.
+3. **Draw the maps** of the folders that are not complete, from the labels. `scenes.jsonl` is written last, so a folder
+   that has one can be used. Only this step starts again from its beginning: two minutes on 4 cores, and no download.
+
+Looking at the disk only works if the disk does not lie. A run that is killed while it writes leaves half a photo, and
+image libraries open half a photo without an error: the rest is grey. Hence three habits:
+
+- **A name is a promise.** Every file is written as `name.part` and renamed when it is whole. Renaming is one step for
+  the disk, so a file has its final name either complete or not at all.
+- **Half an archive is worth keeping.** The labels are four files of up to 861 MB. The next run looks at the size of the
+  `.part` and asks the server for the bytes after it (an HTTP `Range` request). If the file on the server is newer than
+  the piece, the piece is dropped, since two halves of different files make a broken one.
+- **What leaves no trace is written down.** A black and white photo is downloaded, looked at and not kept. Without
+  `colourless.txt` it would look missing for ever.
+
+The check of a stored picture reads its last bytes: every JPEG and PNG ends with a fixed mark, and one that was cut off
+has lost it. It does not notice a byte that changed in the middle.
+
+**Other options on the same folder.** An option that is left out keeps the value of the last run. `--train 2000` adds
+photos, and downloads only the new ones. `--train 100` moves the others to `spare/`, where a later run finds them. Only
+`--side` needs another `--out`, because a stored photo can't get its pixels back. New options read the labels again, so
+without `raw/` they download 1.5 GB of archives first. The same options don't.
+
 ## Why the split looks like this
 
 A test score is only worth something if the network could not have remembered the answer. There are three ways to cheat
@@ -96,7 +141,8 @@ without noticing:
 
 1. **The same photo on both sides.** Every photo is in one folder only.
 2. **A pretrained part that knows the photo.** Encoders and segmenters are often trained on COCO's training split. So
-   the test photos all come from COCO's *validation* split. This is why the test folder is small, 36 forests for example.
+   the test photos all come from COCO's *validation* split. This is why the test folder is small, 36 forests for
+   example.
 3. **A world the network has met.** The promise is that a new world needs a new bank and no training. Only worlds that
    are absent from training can test it, so harbour and snow are in the test folder alone.
 
@@ -106,20 +152,23 @@ Tune on `val`. Read `test` once, at the end.
 
 On the dataset built with the defaults:
 
-- **Leaks.** No near-identical photos between train, val and test. A 256-bit fingerprint of every photo, and of its mirror
-  image, was compared with all the others. The closest pairs differ in 26 bits or more, and by eye they are different
-  photos with the same composition (a sunset over the sea).
+- **Leaks.** No near-identical photos between train, val and test. A 256-bit fingerprint of every photo, and of its
+  mirror image, was compared with all the others. The closest pairs differ in 26 bits or more, and by eye they are
+  different photos with the same composition (a sunset over the sea).
 - **Black and white.** Of the 242 photos left out, 229 have three identical channels. The others are nearly grey.
 - **Purposes.** 379 different names. 99.8% of the entities have a word vector in Numberbatch under their whole name, and
   the others word by word ("brick wall").
 - **Files.** In 300 random scenes, photo, map and listed pixel counts agree.
-- **Cost.** About 3 minutes on 4 cores with a data-centre connection, 1.5 GB of labels and 1.4 GB of photos downloaded,
-  0.5 GB kept in the three folders, 1.0 GB of peak memory. A stopped run continues where it was.
+- **Cost.** About 5 minutes on 4 cores with a data-centre connection, a bit more than 3 of them after the labels have
+  arrived. 1.5 GB of labels and 1.4 GB of photos downloaded, 0.5 GB kept in the three folders, 0.8 GB of peak memory.
+- **Stop and go.** A real run was killed or stopped with Ctrl-C in the archives, in the photos and in the maps, and
+  started again each time. All 13,455 files came out identical to those of a run in one go. A run on the complete
+  dataset, which checks every picture, takes 1.6 seconds.
 
 ## Limits
 
-- **These are modern worlds.** COCO has no medieval village. In the whole dataset there are three horse buggies and seven
-  wagons, so "car becomes carriage" can't be learned or tested here. That world needs its own photos, as a bank.
+- **These are modern worlds.** COCO has no medieval village. In the whole dataset there are three horse buggies and
+  seven wagons, so "car becomes carriage" can't be learned or tested here. That world needs its own photos, as a bank.
 - **The forest is thin**, 706 photos, and some of it is a park. The savanna includes zoos.
 - **The masks are human labels.** They stand in for a segmenter. The model's target is still the photo itself, but this
   repository's rule is to train without labels ([`AGENTS.md`](../../AGENTS.md), section 3), so results on this dataset
@@ -142,8 +191,8 @@ caption, with trees on 40% of the photo, brought forests.
 ## Licences
 
 The labels of COCO and LVIS are CC BY 4.0. The photos belong to people on Flickr, each under its own licence, some of
-them non-commercial; the licence of each is in its line of `scenes.jsonl`. That is why the script downloads them and this
-repository never contains them. The people in them are real: do not publish sheets carelessly.
+them non-commercial; the licence of each is in its line of `scenes.jsonl`. That is why the script downloads them and
+this repository never contains them. The people in them are real: do not publish sheets carelessly.
 
 **Sources.** COCO: Lin et al., [arXiv:1405.0312](https://arxiv.org/abs/1405.0312). Panoptic labels: Kirillov et al.,
 [arXiv:1801.00868](https://arxiv.org/abs/1801.00868). LVIS: Gupta et al., [arXiv:1908.03195](https://arxiv.org/abs/1908.03195).
