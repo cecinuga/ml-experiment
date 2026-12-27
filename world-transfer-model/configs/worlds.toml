@@ -1,0 +1,56 @@
+# The worlds that scripts/get_dataset.py looks for in COCO 2017. A photo joins a world when its captions and its pixels
+# agree. To add a world, add a table:
+#
+#   words      what the captions call it; case does not matter, plurals are words of their own
+#   ground     the regions it is made of, by COCO's names: road, pavement, building, house, bridge, platform, railroad,
+#              gravel, sand, sea, river, water, snow, grass, dirt, rock, mountain, tree, flower, fence, sky, ...
+#   share      how much of the photo those regions must cover together, 0 to 1
+#   captions   how many of the 5 captions must use one of the words. Default 3; lower it for words that say enough
+#   objects    how many objects the photo needs. Default 2: with one there is nothing to keep coherent
+#   unseen     true: only in the test folder, a world that a model must handle without having trained on it
+#
+# A photo that fits two worlds joins neither.
+
+[city]
+words = ["street", "streets", "city", "downtown", "intersection", "sidewalk", "crosswalk"]
+ground = ["road", "pavement", "building"]
+share = 0.3
+
+[beach]
+words = ["beach", "beaches", "shore", "seashore", "ocean", "surf", "surfing", "wave", "waves"]
+ground = ["sand", "sea", "water"]
+share = 0.3
+
+[farm]
+words = ["farm", "pasture", "meadow", "graze", "grazing", "barn", "cow", "cows", "cattle", "sheep", "herd", "hay"]
+ground = ["grass", "dirt"]
+share = 0.25
+
+[forest]
+words = ["forest", "forests", "forested", "woods", "wooded", "woodland", "jungle", "wilderness", "trail"]   # not "tree"
+ground = ["tree"]
+share = 0.4
+captions = 1                    # rare in COCO: with the defaults only 140 photos are left
+objects = 1
+
+[savanna]
+words = ["zebra", "zebras", "giraffe", "giraffes", "elephant", "elephants", "safari", "savanna", "savannah"]
+ground = ["grass", "dirt", "tree"]
+share = 0.3
+
+[railway]
+words = ["train", "trains", "railroad", "railway", "track", "tracks", "station"]
+ground = ["railroad", "platform", "gravel"]
+share = 0.1
+
+[harbour]
+words = ["harbor", "harbour", "dock", "docks", "docked", "marina", "pier", "boat", "boats"]
+ground = ["sea", "river", "water"]
+share = 0.2
+unseen = true
+
+[snow]
+words = ["snow", "snowy", "ski", "skis", "skiing", "skier", "skiers", "snowboard", "snowboarder", "snowboarding"]
+ground = ["snow"]
+share = 0.3
+unseen = true

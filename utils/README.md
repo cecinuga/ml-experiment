@@ -15,7 +15,7 @@ Each version installs this folder as a local, editable dependency, so nothing ha
 | --- | --- | --- |
 | Models | `nn`, `encoders`, `decoder`, `dynamics`, `sigreg` | the frozen ConvNeXt-V2 FCMAE encoder and its alternatives, the latent standardisation, the causal decoder D (the only trained part), the optional next-latent predictor, the SIGReg regulariser of the JEPA fallback |
 | Transfer | `transfer`, `colour` | closed-form optimal transport between Gaussians (with the noise-gain cap), streaming mean and covariance, the MKL colour finish in Lab |
-| Data | `data`, `flow`, `hub` | reading, caching and sampling clips and paintings; DIS optical flow, warps and visibility; weights from the Hugging Face cache |
+| Data | `data`, `flow`, `hub`, `coco` | reading, caching and sampling clips and paintings; DIS optical flow, warps and visibility; weights from the Hugging Face cache; COCO's and LVIS's photos and labels, read as a stream |
 | Entities | `tree`, `memberships` | Ward merge trees over the latent grid and their cuts, entities linked across windows of frames, soft memberships (random walk, carried along the flow, guided filter) |
 | Training | `config`, `training` | the shared config sections and loader; the decoder, dynamics and JEPA training stages; `tracking` records every run in MLflow |
 | Scoring | `metrics`, `judges`, `baselines`, `evaluation`, `bench` | PSNR, SSIM, flicker, edges and colour scores; the benchmark's judges and baseline methods; the gate check and the Sintel benchmark harness that every version's scripts call |

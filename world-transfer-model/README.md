@@ -200,6 +200,8 @@ occlusions, shadows that follow no simple rule), which these drawings are too cl
 
 ## Limits
 
+- The real photos are ready but not used yet: 6,726 of them in eight worlds, two of which are only in the test folder
+  ([the photo dataset](docs/dataset.md)). Everything below is about the drawn worlds.
 - Everything here is drawn: 64 × 64 pictures, flat colours, up to four objects, one light. It shows that the pieces work
   together and that the thresholds hold. It says nothing about texture, perspective or real segmentation errors.
 - Boxes, purposes and light are given with small errors. On photos they come from a segmenter and a light estimate, and

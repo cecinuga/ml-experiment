@@ -8,111 +8,26 @@ needs, so the originals never touch the disk.
 from __future__ import annotations
 
 import argparse
-import io
-import json
-import re
 import sys
 import time
-import urllib.request
-import zipfile
 from collections import defaultdict
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
 import numpy as np
+from stwm_utils.coco import LABELS_URL, LVIS_URL, fetch, photo_bytes, polygons, stream_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from worldswap.classes import OUTDOOR, STREET, STREET_NAMES  # noqa: E402
 from worldswap.data import PackWriter, Photo, encode  # noqa: E402
 
-COCO_ZIP = "https://s3.amazonaws.com/images.cocodataset.org/annotations/annotations_trainval2017.zip"
-LVIS_ZIP = "https://s3-us-west-2.amazonaws.com/dl.fbaipublicfiles.com/LVIS/lvis_v1_{split}.json.zip"
-PHOTO_URL = "https://s3.amazonaws.com/images.cocodataset.org/{split}2017/{id:012d}.jpg"
 EXAMPLES = """examples:
   uv run scripts/get_street_data.py                            # every street photo: about 5 GB of download, 3 GB kept
   uv run scripts/get_street_data.py --train 4000 --val 400     # a first, smaller set
   uv run scripts/get_street_data.py --train 0                  # only the validation pack
 """
-
-
-def fetch(url: str, path: Path) -> Path:
-    """Download `url` to `path` unless it is there. A partial file never gets the final name."""
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        print(f"downloading {url}")
-        part = path.with_suffix(path.suffix + ".part")
-        urllib.request.urlretrieve(url, part)
-        part.replace(path)
-    return path
-
-
-def stream_json(archive: Path, member: str, keys: tuple[str, ...], chunk: int = 1 << 22) -> Iterator[tuple[str, dict]]:
-    """(key, item) for every item of the top-level lists named in `keys`, one at a time.
-
-    The label files are single JSON objects of up to 1.1 GB, and loading the training ones whole takes 9 GB of
-    memory. Here only the item being read exists, whatever the size of the file.
-    """
-    decoder, space = json.JSONDecoder(), re.compile(r"\s*")
-    with zipfile.ZipFile(archive) as z, io.TextIOWrapper(z.open(member), "utf-8") as text:
-        buffer, at = "", 0
-
-        def more() -> None:
-            nonlocal buffer, at
-            new = text.read(chunk)
-            if not new:
-                raise ValueError(f"{archive}: {member} ends too early; delete the archive and download it again")
-            buffer, at = buffer[at:] + new, 0
-
-        def peek() -> str:
-            nonlocal at
-            while (at := space.match(buffer, at).end()) == len(buffer):
-                more()
-            return buffer[at]
-
-        def value() -> object:
-            nonlocal at
-            peek()
-            while True:
-                try:
-                    found, end = decoder.raw_decode(buffer, at)
-                    if end < len(buffer):               # at the very end a number may still go on
-                        at = end
-                        return found
-                except json.JSONDecodeError:            # cut in the middle of an item
-                    pass
-                more()
-
-        peek()
-        at += 1                                         # the opening brace
-        while (mark := peek()) != "}":
-            if mark == ",":
-                at += 1
-                continue
-            key = value()
-            peek()
-            at += 1                                     # the colon
-            if peek() != "[":
-                value()
-                continue
-            at += 1
-            while (mark := peek()) != "]":
-                if mark == ",":
-                    at += 1
-                    continue
-                item = value()
-                if key in keys:
-                    yield key, item
-            at += 1
-
-
-def polygons(segmentation) -> list[np.ndarray]:
-    """COCO polygons as (n, 2) float32 arrays; [] for the run-length masks COCO uses for crowds."""
-    if not isinstance(segmentation, list):
-        return []
-    return [np.asarray(p, np.float32).reshape(-1, 2) for p in segmentation if len(p) >= 6]
 
 
 def read_labels(raw: Path, split: str) -> dict[int, Photo]:
@@ -175,19 +90,9 @@ def choose(photos: dict[int, Photo], limit: int, seed: int) -> list[Photo]:
     return picked if limit < 0 else picked[:limit]
 
 
-def download(photo: Photo, split: str, side: int, quality: int, tries: int = 4) -> tuple[tuple[bytes, bytes], tuple[int, int]]:
+def download(photo: Photo, split: str, side: int, quality: int) -> tuple[tuple[bytes, bytes], tuple[int, int]]:
     """The photo encoded for the pack, shrunk so that its long side is at most `side` px, and its height and width."""
-    url = PHOTO_URL.format(split=split, id=photo.id)
-    for attempt in range(tries):
-        try:
-            with urllib.request.urlopen(url, timeout=30) as r:
-                data = r.read()
-            break
-        except OSError:
-            if attempt == tries - 1:
-                raise
-            time.sleep(2 ** attempt)
-    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    image = cv2.imdecode(np.frombuffer(photo_bytes(split, photo.id), np.uint8), cv2.IMREAD_COLOR)
     scale = side / max(image.shape[:2])
     if scale < 1:
         image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
@@ -227,10 +132,10 @@ def main() -> None:
     g.add_argument("--threads", type=int, default=32, help="parallel downloads (default: 32)")
     args = p.parse_args()
 
-    fetch(COCO_ZIP, args.raw / "annotations_trainval2017.zip")
+    fetch(LABELS_URL, args.raw / "annotations_trainval2017.zip")
     for split, limit in (("val", args.val), ("train", args.train)):
         if limit != 0:
-            fetch(LVIS_ZIP.format(split=split), args.raw / f"lvis_v1_{split}.json.zip")
+            fetch(LVIS_URL.format(split=split), args.raw / f"lvis_v1_{split}.json.zip")
             pack(choose(read_labels(args.raw, split), limit, args.seed), split, args.out / split, args)
 
 

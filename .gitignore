@@ -226,3 +226,6 @@ __marimo__/
 /datasets/**
 !/datasets/**/
 !/datasets/**/README.md
+
+# The photos of world-transfer-model, rebuilt by its scripts/get_dataset.py
+/world-transfer-model/dataset*/

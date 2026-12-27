@@ -37,7 +37,7 @@ is a folder that changes one idea; what the versions share lives once, in `utils
 | `style-transfer-world-model.v0.N/` | one version: its pipeline (`stwm/`), configs, command-line scripts, tests, a README written as an article, and `docs/usage.md` with every command |
 | `domain-generalizable-segmentation.v0.1/` | a separate line of work: instance segmentation trained in one visual domain and used in others. Same layout as a version; it trains on labels, which its drawn scenes provide |
 | `mlruns/` | the MLflow record of every training and evaluation run of every folder, created on the first run and git-ignored |
-| `datasets/` | all the data, shared by every version and git-ignored except for its READMEs |
+| `datasets/` | all the data, shared by every version and git-ignored except for its READMEs. `world-transfer-model/` keeps its own photos in its `dataset/`, git-ignored too |
 | `tools/` | repository tooling: `check_guidelines.py` checks the facts behind sections 5 and 6 |
 | `world-swap.v0.N/` | WorldSwap, a separate project: replaces every object of a street video by its counterpart in a reference world. A PyTorch segmenter trained with labels and tracked in MLflow (`mlruns/`, git-ignored), then a runtime without learned weights |
 | `world-transfer-model/` | World transfer: two small models that redraw a scene with the entities of another world, and the draft that defines the task. Prototypes, trained and scored on drawn worlds, without labels or pairs |
@@ -251,7 +251,7 @@ should not.
   (the commands and the numbers), and what was not tested.
 - This repository is public. Never commit secrets (`.env`, tokens), personal information, links to
   private chats or agent sessions, or absolute paths from a personal machine.
-- Never commit data, checkpoints, MLflow runs or caches. They are git-ignored (`datasets/`,
+- Never commit data, checkpoints, MLflow runs or caches. They are git-ignored (`datasets/`, `dataset/`,
   `checkpoints/`, `mlruns/`, `cache/`); check `git status` before committing.
 - Ask the person first before you delete or move data or checkpoints, change a default or a public
   function's signature, add a dependency or pretrained weights, start a run longer than about an
