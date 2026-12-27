@@ -95,9 +95,9 @@ class Run:
     Ctrl+C marks it KILLED. `run_id` continues an earlier run; an id the store does not know (a checkpoint
     from another machine) starts a new run and says so. `id` is the MLflow run id.
 
-    Where things land: config -> parameters; `log` -> metrics; `log_image` -> images; `note` -> the run's
-    description; `set_gate`, `add_model`, `start_stage` -> tags; `event` -> events/*.log; metric definitions
-    -> metrics.json.
+    Where things land: config -> parameters; `log` -> metrics, and the tags `steps` and `estimated_finish`;
+    `log_image` -> images; `note` -> the run's description; `set_gate`, `add_model`, `start_stage` -> tags; `event` ->
+    events/*.log; metric definitions -> metrics.json.
     """
 
     def __init__(self, tracking_uri: str = "", name: str = "run", experiment: str = "stwm",
@@ -116,6 +116,9 @@ class Run:
         self._notes = [description] if description else []
         self._stage = ""
         self._step = 0
+        self._first_lap: tuple[int, float] | None = None        # (step, monotonic seconds) of the first timed `log`
+        self._last_lap = (0, 0.0)                               # ... and of the latest one
+        self._progress: dict[str, str] = {}                     # tags that the next flush writes
         self._flushed = time.monotonic()
         self._closed = False
         if not known:                                           # MLflow refuses to change a parameter
@@ -178,9 +181,16 @@ class Run:
         measured = "" if value is None else f" {value}"
         mlflow.set_tag(_key(f"gate.{name}"), f"{status}{measured} (needs {threshold}). {description}"[:TAG_CHARS])
 
-    def log(self, values: Mapping[str, float], step: int | None = None) -> None:
-        """Buffer scalar values at a step (default: the last step seen). NaN and inf are reported as events."""
+    def log(self, values: Mapping[str, float], step: int | None = None, total_steps: int | None = None) -> None:
+        """Buffer scalar values at a step (default: the last step seen). NaN and inf are reported as events.
+
+        total_steps: how many steps the run will do, counted from 0. When given, the tag `steps` ("51/3000": done,
+        total) is recorded too and, from the second such call on, the metric `speed/steps_per_s` and the tag
+        `estimated_finish`; the step must grow between the calls.
+        """
         self._step = self._step if step is None else int(step)
+        if total_steps is not None:
+            values = {**values, **self._pace(total_steps)}
         now = int(time.time() * 1000)
         bad = [k for k, v in values.items() if not math.isfinite(v)]
         self._buffer += [Metric(_key(k), float(v), now, self._step) for k, v in values.items() if k not in bad]
@@ -188,6 +198,26 @@ class Run:
             self.event(f"Non-finite value (NaN or inf) for {', '.join(bad)} at step {self._step}.")
         if time.monotonic() - self._flushed > FLUSH_SECONDS:
             self.flush()
+
+    def _pace(self, total_steps: int) -> dict[str, float]:
+        """Steps per second since the previous call. The steps done and the finish time wait for the next flush.
+
+        The first call only starts the clock: the first step is a slow warm-up. The estimate takes the average pace
+        since then, which one slow interval moves little. Evaluations between two calls count, since they delay the
+        finish too.
+        """
+        self._progress["steps"] = f"{self._step + 1}/{total_steps}"
+        now = time.monotonic()
+        if self._first_lap is None:
+            self._first_lap = self._last_lap = (self._step, now)
+            return {}
+        (first_step, began), (last_step, lapped) = self._first_lap, self._last_lap
+        self._last_lap = (self._step, now)
+        left_s = (total_steps - 1 - self._step) * (now - began) / (self._step - first_step)
+        # with its time zone: MLflow's page shows its own times in the browser's, which may be another one
+        finish = time.localtime(time.time() + left_s)
+        self._progress["estimated_finish"] = time.strftime("%Y-%m-%d %H:%M %Z", finish)
+        return {"speed/steps_per_s": (self._step - last_step) / (now - lapped)}
 
     def log_image(self, tag: str, image: np.ndarray, step: int | None = None, caption: str = "") -> None:
         """Save an (H, W[, C]) image, uint8 or float in [0, 1]; images of one tag form a time line."""
@@ -204,6 +234,9 @@ class Run:
         for i in range(0, len(self._buffer), 1000):             # the largest batch MLflow accepts
             self._client.log_batch(self.id, metrics=self._buffer[i:i + 1000])
         self._buffer, self._flushed = [], time.monotonic()
+        if self._progress:
+            mlflow.set_tags(self._progress)
+            self._progress = {}
         if self._events:
             mlflow.log_text("\n".join(self._events) + "\n", self._events_file)
         if self._definitions:

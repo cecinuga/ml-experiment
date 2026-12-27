@@ -68,8 +68,21 @@ Every setting is a field of [`wtm/config.py`](../wtm/config.py), with its commen
 uv run mlflow ui --backend-store-uri sqlite:///../mlruns/mlflow.db      # http://127.0.0.1:5000
 ```
 
-Open the experiment `world-transfer-model`. `val/picture` is the error on 12 worlds that are never trained on: if it
-stops falling while `train/picture` goes on, the network is learning worlds by heart, and `data.worlds` should grow.
+Open the experiment `world-transfer-model`. The page of a run says what the network is, how fast it trains and when it
+will be done:
+
+| Where | What it says |
+|---|---|
+| Description | what the network does, and which error to look at |
+| tag `steps` | steps done, of how many: `51/3000` |
+| metric `speed/steps_per_s` | training steps per second since the previous point; a lasting drop usually means that something else is using the CPU |
+| tag `estimated_finish` | when the training will end, at its average speed so far, with the time zone of the machine that trains |
+
+The tags and the speed change at every logged step, which is one in 50 (`train.log_every`). The last two start at the
+second logged step: with `--set train.log_every=10` they come sooner.
+
+`val/picture` is the error on 12 worlds that are never trained on: if it stops falling while `train/picture` goes on, the
+network is learning worlds by heart, and `data.worlds` should grow.
 
 ## Scoring and drawing: `evaluate.py`
 

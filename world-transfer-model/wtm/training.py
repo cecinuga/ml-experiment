@@ -44,6 +44,21 @@ from .worlds import Scenes, Worlds, box_sides, draw_layouts, make_worlds, render
 TRAIN_WORLDS, VAL_WORLDS, UNSEEN_WORLDS, JUDGE_WORLDS = 1000, 3000, 2000, 4000     # seeds of make_worlds
 ANYWHERE = Tolerances(position=float("inf"), size=float("inf"), light=float("inf"))
 
+# What MLflow shows as the description of a run, by model.kind
+DESCRIPTIONS = {
+    "token": "**Token WTM** (proposal A) redraws a scene with the entities of another world. It reads the scene as a list "
+             "of objects, redraws each one from the target world's bank of entities, and stacks the drawings into a "
+             "picture with their light and shadows.\n\n`val/picture` is its colour error on worlds it never trains on: "
+             "lower is better.",
+    "field": "**Field WTM** (proposal B) redraws a scene with the entities of another world. It reads the input picture and "
+             "repaints all of it in one convolutional pass (a U-Net), guided by the entities of the target world's bank, "
+             "placed where the new objects go.\n\n`val/picture` is its colour error on worlds it never trains on: lower "
+             "is better.",
+    "judge": "**Judge**, the ruler of the tolerance test and not a world-transfer model: a small network that marks the "
+             "object pixels of a picture, so that position and size errors can be measured.\n\n`val/judge` is its error on "
+             "worlds it never trains on: lower is better.",
+}
+
 
 @dataclass
 class Batch:
@@ -164,7 +179,8 @@ def train(cfg: Config) -> Path:
 
     path = Path(cfg.run.ckpt_dir) / f"{cfg.run_name}.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
-    with Run(cfg.run.tracking_uri, cfg.run_name, cfg.run.experiment, asdict(cfg), tags=[cfg.model.kind]) as run:
+    with Run(cfg.run.tracking_uri, cfg.run_name, cfg.run.experiment, asdict(cfg), DESCRIPTIONS[cfg.model.kind],
+             tags=[cfg.model.kind]) as run:
         run.add_model(cfg.model.kind, net)
         since = time.perf_counter()
         for step in range(cfg.train.steps):
@@ -178,7 +194,7 @@ def train(cfg: Config) -> Path:
             if step % cfg.train.log_every == 0 or last:
                 run.log({"train/loss": loss.item(), "train/grad_norm": norm.item(),
                          "train/lr": schedule.get_last_lr()[0]}
-                        | {f"train/{k}": v.item() for k, v in terms.items()}, step)
+                        | {f"train/{k}": v.item() for k, v in terms.items()}, step, cfg.train.steps)
             if (step and step % cfg.train.eval_every == 0) or last:
                 with torch.no_grad():                                       # worlds never trained on
                     same = torch.Generator().manual_seed(0)

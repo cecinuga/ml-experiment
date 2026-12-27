@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import torch
 
+from stwm_utils.testing import recorded_runs
 from wtm.bank import build_bank, make_plan, observe
 from wtm.config import Config, DataCfg, load_config
 from wtm.paste import rough_shadows, shadow_zone
@@ -45,11 +46,15 @@ def test_lead_is_the_target_object(worlds):
 
 @pytest.mark.parametrize("kind", ["token", "field", "judge"])
 def test_smoke_run(tmp_path, kind):
+    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
     cfg = load_config(ROOT / "configs" / "smoke.toml",
-                      [f"model.kind={kind}", f"run.ckpt_dir={tmp_path}", "run.threads=1",
-                       f"run.tracking_uri=sqlite:///{tmp_path / 'mlflow.db'}"])
+                      [f"model.kind={kind}", f"run.ckpt_dir={tmp_path}", "run.threads=1", f"run.tracking_uri={uri}"])
     net = load_checkpoint(train(cfg))
     assert not net.training and all(torch.isfinite(p).all() for p in net.parameters())
+    [run] = recorded_runs(uri)                                              # what the MLflow page shows of it
+    assert run.data.metrics["speed/steps_per_s"] > 0 and run.data.tags["estimated_finish"]
+    assert run.data.tags["steps"] == "4/4"
+    assert kind in run.data.tags["mlflow.note.content"].lower()
 
 
 def test_bad_values_are_refused():
