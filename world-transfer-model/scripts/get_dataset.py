@@ -7,18 +7,24 @@ LVIS adds what COCO has no name for, such as street lamps and carriages.
 
 Three rules keep the split honest. Test photos come from COCO's validation split, so a network that started from
 COCO's training photos has not seen them. No photo is in two folders. And some worlds are only in the test folder.
+
+Every run first looks at what is on the disk and then does only what is missing, in three steps: choose the photos
+(chosen.json), download them, draw their maps (scenes.jsonl). So a run can be stopped anywhere and started again.
 """
 
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import shutil
 import tomllib
 import zipfile
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,11 +40,17 @@ FREE = 0.7              # share of an LVIS object outside all other objects; bel
 MIN_PIXELS = 64         # of an entity in the stored mask: a smaller one has no shape left
 GREY = 8                # of 255: the channels of a black and white photo differ by less, but for 1% of its pixels
 QUALITY = 90            # of the stored JPEGs
+FOLDERS = {"train": "train", "val": "train", "test": "val"}         # and the split of COCO 2017 their photos come from
+DEFAULTS = {"train": 1000, "val": 100, "test": -1, "side": 512, "seed": 0}      # of the first run in a folder
+ARCHIVES = {"annotations_trainval2017.zip": LABELS_URL, "panoptic_annotations_trainval2017.zip": PANOPTIC_URL,
+            "lvis_v1_val.json.zip": LVIS_URL.format(split="val"),
+            "lvis_v1_train.json.zip": LVIS_URL.format(split="train")}
 RESPELLED = {"window-blind": "window blind", "playingfield": "playing field"}      # no rule of plain_name fits them
 EXAMPLES = """examples:
   uv run scripts/get_dataset.py                                   # 1.5 GB of labels, 1.4 GB of photos, minutes
-  uv run scripts/get_dataset.py --train 100 --val 20 --test 20 --out dataset-small
-  uv run scripts/get_dataset.py --train -1                        # every photo that shows one of the worlds
+  uv run scripts/get_dataset.py                                   # again: checks it, and downloads only what is missing
+  uv run scripts/get_dataset.py --check                           # only say what is there
+  uv run scripts/get_dataset.py --train -1                        # more: every photo that shows one of the worlds
   uv run scripts/get_dataset.py --sheet outputs/dataset.jpg       # only draw what is already there"""
 
 
@@ -71,6 +83,11 @@ class Photo:
     segments: list[dict] = field(default_factory=list)                      # COCO's: id, name, kind, area
     finer: list[tuple[str, list[np.ndarray]]] = field(default_factory=list)   # LVIS's: name, outlines
     world: str = ""
+
+    @property
+    def name(self) -> str:
+        """Its place in a folder, without the ending."""
+        return f"{self.world}/{self.id:012d}"
 
 
 def load_worlds(path: Path) -> list[World]:
@@ -149,7 +166,7 @@ def find_photos(raw: Path, split: str, worlds: list[World]) -> list[Photo]:
 def divide(photos: list[Photo], worlds: list[World], limits: dict[str, int], seed: int) -> dict[str, list[Photo]]:
     """At most limits[folder] photos of each world for "train", "val" and "test" (negative: all).
 
-    Test photos come from COCO's validation split and the others from its training split. `val` is filled before `train`,
+    Test photos come from COCO's validation split, the others from its training split. `val` is filled before `train`,
     so asking for more training photos does not change it."""
     unseen = {w.name for w in worlds if w.unseen}
     pools: dict[tuple[str, str], list[Photo]] = defaultdict(list)
@@ -229,48 +246,164 @@ def has_colour(image: np.ndarray) -> bool:
     return np.percentile(np.ptp(image, axis=2), 99) > GREY
 
 
-def save(photo: Photo, masks: zipfile.ZipFile, folder: Path, side: int) -> dict | None:
-    """Write a photo and its map of entities, long side at most `side` pixels, and return its line of scenes.jsonl.
+def write_whole(path: Path, data: bytes) -> None:
+    """Write a file under another name first, so that a run that is killed never leaves half of it under this one."""
+    part = path.with_suffix(path.suffix + ".part")
+    part.write_bytes(data)
+    part.replace(path)
 
-    None, and no files, for a photo without colours. A photo that is already there in the right size is not downloaded
-    again, so a stopped run can go on."""
-    scale = min(1.0, side / max(photo.height, photo.width))
-    size = (round(photo.width * scale), round(photo.height * scale))
-    name = f"{photo.world}/{photo.id:012d}"
-    path = folder / f"{name}.jpg"
-    stored = cv2.imread(str(path)) if path.exists() else None
-    if stored is None or stored.shape[1::-1] != size:
+
+def is_whole(path: Path) -> bool:
+    """The picture is there and has the bytes that end every JPEG or PNG, which one that was cut off has lost."""
+    if not path.exists():
+        return False
+    with path.open("rb") as f:
+        f.seek(max(0, path.stat().st_size - 8))
+        return f.read().endswith(b"\xff\xd9" if path.suffix == ".jpg" else b"IEND\xaeB`\x82")
+
+
+def read_choice(out: Path) -> dict:
+    """The settings of the last run and the photos it chose for each folder, or {} before the first."""
+    path = out / "chosen.json"
+    return json.loads(path.read_text("utf-8")) if path.exists() else {}
+
+
+def read_colourless(out: Path) -> set[str]:
+    """The ids of the photos that turned out black and white. They leave no other trace, so they are written down."""
+    path = out / "colourless.txt"
+    return set(path.read_text("utf-8").split()) if path.exists() else set()
+
+
+def lost_photos(out: Path, folder: str, choice: dict) -> list[str]:
+    """The chosen photos of a folder that have to be downloaded: not on the disk, or not whole."""
+    colourless = read_colourless(out)
+    return [n for n in choice.get(folder, []) if n[-12:] not in colourless and not is_whole(out / folder / f"{n}.jpg")]
+
+
+def is_complete(out: Path, folder: str, choice: dict) -> bool:
+    """scenes.jsonl lists exactly the chosen photos, and each has its photo and its map."""
+    colourless, scenes = read_colourless(out), read_scenes(out / folder)
+    return ([s["image"] for s in scenes] == [f"{n}.jpg" for n in choice.get(folder, []) if n[-12:] not in colourless]
+            and all(is_whole(out / folder / s[k]) for s in scenes for k in ("image", "mask")))
+
+
+def describe(out: Path, raw: Path, settings: dict) -> str:
+    """What is on the disk, in words, and how the settings differ from those it was built with."""
+    choice = read_choice(out)
+    there = [name for name in ARCHIVES if (raw / name).exists()]
+    pieces = [(name, raw / f"{name}.part") for name in ARCHIVES if name not in there]
+    rows = [f"{out} holds:", f"  labels  {len(there)} of {len(ARCHIVES)} archives" + "".join(
+        f", {piece.stat().st_size / 1e6:.0f} MB of {name}" for name, piece in pieces if piece.exists())]
+    for folder in FOLDERS:
+        stored = len(list((out / folder).glob("*/*.jpg")))
+        if not choice:
+            state = f"{stored} photos"
+        elif is_complete(out, folder, choice):
+            state = f"{stored} photos, complete"
+        else:
+            lost = len(lost_photos(out, folder, choice))
+            state = f"{stored} photos, " + (f"{lost} to download" if lost else "maps to draw")
+        rows.append(f"  {folder:6}  {state}")
+    if spare := len(list((out / "spare").glob("*/*.jpg"))):
+        rows.append(f"  spare   {spare} photos, for other options")
+    if changed := [k for k in settings if choice and choice["settings"].get(k) != settings[k]]:
+        rows.append(f"Changed since the last run: {', '.join(changed)}")
+    return "\n".join(rows)
+
+
+def arrange(out: Path, choice: dict) -> None:
+    """Move the photos on the disk to the folders they are chosen for, and those that are not chosen now to spare/.
+
+    So other options never cost a download twice, and train, val and test hold what is chosen and nothing else."""
+    place = {n[-12:]: f"{folder}/{n}" for folder in FOLDERS for n in choice[folder]}
+    moved = 0
+    for path in [p for folder in (*FOLDERS, "spare") for p in (out / folder).glob("*/*.jpg")]:
+        target = out / f"{place.get(path.stem, f'spare/{path.parent.name}/{path.stem}')}.jpg"
+        if target != path:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            path.replace(target)
+            path.with_suffix(".png").unlink(missing_ok=True)                # its map is drawn again when it is needed
+            moved += target.is_relative_to(out / "spare")
+    if moved:
+        print(f"{moved} photos are not chosen now. They wait in {out / 'spare'}")
+
+
+@contextmanager
+def workers(threads: int | None = None) -> Iterator[ThreadPoolExecutor]:
+    """A pool of threads that drops its queue when the run is stopped, instead of finishing it first."""
+    pool = ThreadPoolExecutor(threads)
+    try:
+        yield pool
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
+def stored_size(height: int, width: int, side: int) -> tuple[int, int]:
+    """(width, height) of a photo whose long side is at most `side` pixels."""
+    scale = min(1.0, side / max(height, width))
+    return round(width * scale), round(height * scale)
+
+
+def download(out: Path, lost: list[tuple[str, str]], side: int, threads: int) -> None:
+    """Store the photos of `lost`, pairs of folder and name, with a long side of at most `side` pixels."""
+    def get(item: tuple[str, str]) -> bool:
+        folder, name = item
         # the labels were drawn on the pixels as they are in the file, whatever its orientation tag says
-        image = cv2.imdecode(np.frombuffer(photo_bytes(photo.split, photo.id), np.uint8),
+        image = cv2.imdecode(np.frombuffer(photo_bytes(FOLDERS[folder], int(name[-12:])), np.uint8),
                              cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
-        if image.shape[:2] != (photo.height, photo.width):
-            raise ValueError(f"photo {photo.id} is {image.shape[:2]}, its labels {(photo.height, photo.width)}")
         if not has_colour(image):
-            return None
-        cv2.imwrite(str(path), cv2.resize(image, size, interpolation=cv2.INTER_AREA),
-                    [cv2.IMWRITE_JPEG_QUALITY, QUALITY])
+            return False
+        image = cv2.resize(image, stored_size(*image.shape[:2], side), interpolation=cv2.INTER_AREA)
+        write_whole(out / folder / f"{name}.jpg",
+                    cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, QUALITY])[1].tobytes())
+        return True
+
+    for parent in {(out / folder / name).parent for folder, name in lost}:
+        parent.mkdir(parents=True, exist_ok=True)
+    with workers(threads) as pool:
+        for i, ((_, name), colour) in enumerate(zip(lost, pool.map(get, lost)), 1):
+            if not colour:
+                with (out / "colourless.txt").open("a", encoding="utf-8") as f:
+                    f.write(name[-12:] + "\n")
+            if i % 500 == 0 or i == len(lost):
+                print(f"downloaded {i} of {len(lost)} photos", flush=True)
+
+
+def refuse_other_side(out: Path, folders: dict[str, list[Photo]], side: int) -> None:
+    """Stop if a folder without chosen.json, from before this script wrote one, holds photos of another size."""
+    stored = [(max(p.height, p.width), p, path) for f, photos in folders.items() for p in photos
+              if is_whole(path := out / f / f"{p.name}.jpg")]
+    if stored:
+        _, p, path = max(stored, key=lambda s: s[0])                        # a small photo has the same size anywhere
+        if cv2.imread(str(path)).shape[1::-1] != stored_size(p.height, p.width, side):
+            raise SystemExit(f"The photos in {out} are not of --side {side}. Choose another --out.")
+
+
+def draw_map(photo: Photo, masks: zipfile.ZipFile, folder: Path, side: int) -> dict:
+    """Write the map of entities of a stored photo and return its line of scenes.jsonl."""
+    path, size = folder / f"{photo.name}.jpg", stored_size(photo.height, photo.width, side)
+    stored = cv2.imread(str(path))
+    if stored is None or stored.shape[1::-1] != size:
+        raise SystemExit(f"{path} is not a photo of {size[0]} x {size[1]} pixels, as its labels ask. Delete it and run "
+                         "the same command again.")
     png = masks.read(f"panoptic_{photo.split}2017/{photo.id:012d}.png")
     bgr = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR).astype(np.int32)
     labels, entities = merge_labels(bgr[..., 2] + 256 * bgr[..., 1] + 65536 * bgr[..., 0], photo.segments,
                                     photo.finer, size)
-    cv2.imwrite(str(folder / f"{name}.png"), labels)
-    return {"image": f"{name}.jpg", "mask": f"{name}.png", "world": photo.world, "width": size[0], "height": size[1],
-            "captions": photo.captions, "licence": photo.licence, "source": photo.source, "entities": entities}
+    write_whole(folder / f"{photo.name}.png", cv2.imencode(".png", labels)[1].tobytes())
+    return {"image": f"{photo.name}.jpg", "mask": f"{photo.name}.png", "world": photo.world, "width": size[0],
+            "height": size[1], "captions": photo.captions, "licence": photo.licence, "source": photo.source,
+            "entities": entities}
 
 
-def write_folder(photos: list[Photo], raw: Path, folder: Path, side: int, threads: int) -> None:
-    """Fill one of train, val and test. scenes.jsonl is written last: a folder that has it is complete."""
+def write_scenes(photos: list[Photo], raw: Path, folder: Path, side: int) -> None:
+    """Draw the maps of a folder whose photos are there. scenes.jsonl is written last: a folder that has it is done."""
     archives = {s: zipfile.ZipFile(raw / f"panoptic_{s}2017.zip") for s in sorted({p.split for p in photos})}
-    for world in {p.world for p in photos}:
-        (folder / world).mkdir(parents=True, exist_ok=True)
-    lines, step = [], 512
-    with ThreadPoolExecutor(threads) as pool:
-        for i in range(0, len(photos), step):
-            done = pool.map(lambda p: save(p, archives[p.split], folder, side), photos[i:i + step])
-            lines += [line for line in done if line]
-            seen = min(i + step, len(photos))
-            print(f"{folder.name}: {seen}/{len(photos)} photos, {seen - len(lines)} without colours left out", flush=True)
-    (folder / "scenes.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines), "utf-8")
+    with workers() as pool:
+        lines = list(pool.map(lambda p: draw_map(p, archives[p.split], folder, side), photos))
+    folder.mkdir(parents=True, exist_ok=True)
+    write_whole(folder / "scenes.jsonl", "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines).encode())
+    print(f"{folder.name}: drew the maps of {len(photos)} photos", flush=True)
 
 
 def read_scenes(folder: Path) -> list[dict]:
@@ -281,7 +414,7 @@ def read_scenes(folder: Path) -> list[dict]:
 
 def report(out: Path) -> str:
     """How many photos and objects each world has in each folder."""
-    counts = {f: (Counter(), Counter()) for f in ("train", "val", "test")}
+    counts = {f: (Counter(), Counter()) for f in FOLDERS}
     for folder, (photos, objects) in counts.items():
         for s in read_scenes(out / folder):
             photos[s["world"]] += 1
@@ -295,7 +428,7 @@ def report(out: Path) -> str:
 def draw_sheet(out: Path, path: Path, seed: int, columns: int = 5, height: int = 220) -> None:
     """A row per world: random photos of any folder, objects tinted, the four largest named."""
     pools = defaultdict(list)
-    for folder in ("train", "val", "test"):
+    for folder in FOLDERS:
         for s in read_scenes(out / folder):
             pools[s["world"]].append((out / folder, s))
     if not pools:
@@ -330,27 +463,74 @@ def draw_sheet(out: Path, path: Path, seed: int, columns: int = 5, height: int =
 
 def get_labels(raw: Path) -> None:
     """Download the four label archives. The masks sit in a zip inside a zip, which is unpacked to be read at random."""
-    fetch(LABELS_URL, raw / "annotations_trainval2017.zip")
+    for name, url in ARCHIVES.items():
+        fetch(url, raw / name)
     for split in ("val", "train"):
-        fetch(LVIS_URL.format(split=split), raw / f"lvis_v1_{split}.json.zip")
         inner = raw / f"panoptic_{split}2017.zip"
         if not inner.exists():
             part = inner.with_suffix(".part")
-            with zipfile.ZipFile(fetch(PANOPTIC_URL, raw / "panoptic_annotations_trainval2017.zip")) as z:
+            with zipfile.ZipFile(raw / "panoptic_annotations_trainval2017.zip") as z:
                 with z.open(f"annotations/{inner.name}") as source, part.open("wb") as target:
                     shutil.copyfileobj(source, target, 1 << 22)
             part.replace(inner)
 
 
+def choose(raw: Path, worlds: list[World], limits: dict[str, int], seed: int) -> dict[str, list[Photo]]:
+    """The photos of each folder with COCO's labels, out of the archives. The same settings choose the same photos."""
+    get_labels(raw)
+    print("reading the labels", flush=True)
+    return divide(find_photos(raw, "val", worlds) + find_photos(raw, "train", worlds), worlds, limits, seed)
+
+
+def build(out: Path, raw: Path, worlds: Path, options: dict[str, int], threads: int, check: bool = False) -> None:
+    """Make train, val and test in `out` what the settings ask for, doing only what is not done yet.
+
+    options: those of DEFAULTS that were given. The others keep the value of the last run."""
+    choice, folders = read_choice(out), None
+    settings = DEFAULTS | choice.get("settings", {}) | options | {
+        "worlds": tomllib.loads(worlds.read_text("utf-8")), "rules": [DOUBT, MAX_SHARE, FREE, MIN_PIXELS]}
+    limits, side, seed = {f: settings[f] for f in FOLDERS}, settings["side"], settings["seed"]
+    print(describe(out, raw, settings))
+    if check:
+        return
+    if choice and choice["settings"]["side"] != side:
+        raise SystemExit(f"The photos in {out} have a long side of {choice['settings']['side']} pixels. "
+                         f"For --side {side} choose another --out; --raw {raw} shares the labels.")
+    if choice.get("settings") != settings:
+        folders = choose(raw, load_worlds(worlds), limits, seed)
+        if not choice:
+            refuse_other_side(out, folders, side)
+        new = {"settings": settings} | {f: [p.name for p in photos] for f, photos in folders.items()}
+        for f in FOLDERS:                                                   # a list that is out of date goes first
+            if not choice or choice["settings"]["rules"] != settings["rules"] or choice[f] != new[f]:
+                (out / f / "scenes.jsonl").unlink(missing_ok=True)
+        choice = new
+        out.mkdir(parents=True, exist_ok=True)
+        write_whole(out / "chosen.json", json.dumps(choice).encode())
+    arrange(out, choice)
+    lost = [(f, name) for f in FOLDERS for name in lost_photos(out, f, choice)]
+    if lost:
+        download(out, lost, side, threads)
+    todo = [f for f in FOLDERS if not is_complete(out, f, choice)]
+    if todo:
+        folders, colourless = folders or choose(raw, load_worlds(worlds), limits, seed), read_colourless(out)
+        photos = {f: [p for p in folders[f] if p.name[-12:] not in colourless] for f in todo}
+        add_lvis([p for f in todo for p in photos[f]], raw)
+        for f in todo:
+            write_scenes(photos[f], raw, out / f, side)
+    if not lost and not todo:
+        print("Everything is there: nothing to download.")
+    print(report(out))
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0], epilog=EXAMPLES,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    g = p.add_argument_group("how much", "photos of each world; -1 = all there are")
-    g.add_argument("--train", type=int, default=1000, metavar="N", help="for dataset/train (default: %(default)s)")
-    g.add_argument("--val", type=int, default=100, metavar="N", help="for dataset/val (default: %(default)s)")
-    g.add_argument("--test", type=int, default=-1, metavar="N", help="for dataset/test (default: %(default)s)")
-    g.add_argument("--side", type=int, default=512, help="long side of the stored photos, px (default: %(default)s)")
-    g.add_argument("--seed", type=int, default=0, help="which photos a limit keeps (default: %(default)s)")
+    g = p.add_argument_group("how much", "photos of each world; -1 = all there are, 0 = none. An option that is left "
+                             "out keeps the value of the last run")
+    for name, text in {"train": "for dataset/train", "val": "for dataset/val", "test": "for dataset/test",
+                       "side": "long side of the stored photos, px", "seed": "which photos a limit keeps"}.items():
+        g.add_argument(f"--{name}", type=int, metavar="N", help=f"{text} (first run: {DEFAULTS[name]})")
     g = p.add_argument_group("what and where")
     g.add_argument("--worlds", type=Path, default=ROOT / "configs/worlds.toml",
                    help="the worlds to look for (default: configs/worlds.toml)")
@@ -358,25 +538,19 @@ def main() -> None:
     g.add_argument("--raw", type=Path, default=ROOT / "dataset/raw",
                    help="label archives, 2.4 GB, are kept here (default: dataset/raw)")
     g.add_argument("--threads", type=int, default=32, help="parallel downloads (default: %(default)s)")
+    g.add_argument("--check", action="store_true", help="only say what is there and what is missing")
     g.add_argument("--sheet", type=Path, help="only draw examples of the dataset in --out into this picture")
     a = p.parse_args()
 
     if a.sheet:
-        draw_sheet(a.out, a.sheet, a.seed)
+        draw_sheet(a.out, a.sheet, a.seed or 0)
         return
-    limits = {"train": a.train, "val": a.val, "test": a.test}
-    done = [f for f in limits if limits[f] and (a.out / f / "scenes.jsonl").exists()]
-    if done:
-        raise SystemExit(f"{a.out} already holds {', '.join(done)}. Delete them to build them again, or choose --out.")
-    worlds = load_worlds(a.worlds)
-    get_labels(a.raw)
-    print("reading the labels")
-    folders = divide(find_photos(a.raw, "val", worlds) + find_photos(a.raw, "train", worlds), worlds, limits, a.seed)
-    add_lvis([p for photos in folders.values() for p in photos], a.raw)
-    for folder, photos in folders.items():
-        if photos:
-            write_folder(photos, a.raw, a.out / folder, a.side, a.threads)
-    print(report(a.out))
+    try:
+        build(a.out, a.raw, a.worlds, {k: v for k, v in vars(a).items() if k in DEFAULTS and v is not None}, a.threads,
+              a.check)
+    except (KeyboardInterrupt, OSError, http.client.HTTPException) as e:
+        raise SystemExit(f"\nStopped: {str(e) or type(e).__name__}\n"
+                         "Run the same command again, it goes on from here.") from e
 
 
 if __name__ == "__main__":

@@ -122,21 +122,29 @@ uv run scripts/purpose_matching.py ../datasets/words --coco ../datasets/coco/ann
 
 ```bash
 uv run scripts/get_dataset.py                               # dataset/train, dataset/val, dataset/test: about 3 GB, minutes
+uv run scripts/get_dataset.py                               # again: checks it, and downloads only what is missing
+uv run scripts/get_dataset.py --check                       # only say what is there and what is missing
+uv run scripts/get_dataset.py --train 2000                  # more photos: only the new ones are downloaded
 uv run scripts/get_dataset.py --sheet outputs/dataset.jpg   # draw examples of what is there
 ```
 
 Real photos sorted by world, with every object cut out and named. Training does not read them yet. What they are, why
-the split looks the way it does and how to add a world: [`docs/dataset.md`](dataset.md).
+the split looks the way it does, how a stopped run goes on and how to add a world: [`docs/dataset.md`](dataset.md).
+
+Stop it with Ctrl-C whenever you like, and run the same command again: it goes on from there, also inside an archive that
+was half downloaded. The first five options keep the value of the last run when they are left out; the defaults are those of
+the first.
 
 | Option | Default | What it does |
 |---|---|---|
-| `--train N`, `--val N`, `--test N` | `1000`, `100`, `-1` | photos of each world in each folder; -1 is all there are, 0 leaves the folder out |
-| `--side PX` | `512` | long side of the stored photos |
+| `--train N`, `--val N`, `--test N` | `1000`, `100`, `-1` | photos of each world in each folder; -1 is all there are, 0 is none. Photos that are no longer asked for move to `spare/` |
+| `--side PX` | `512` | long side of the stored photos. A folder keeps its size: another one needs another `--out` |
 | `--seed N` | `0` | which photos a limit keeps |
 | `--worlds FILE` | `configs/worlds.toml` | the worlds to look for |
-| `--out FOLDER` | `dataset` | where train, val and test go. A folder that is complete is never overwritten |
+| `--out FOLDER` | `dataset` | where train, val and test go |
 | `--raw FOLDER` | `dataset/raw` | where the label archives are kept, 2.4 GB |
 | `--threads N` | `32` | parallel downloads |
+| `--check` | off | only say what is there and what is missing |
 | `--sheet FILE` | none | only draw random photos of each world of `--out`, with their objects tinted and named |
 
 ## The knobs, in Python

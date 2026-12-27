@@ -11,10 +11,12 @@ import http.client
 import io
 import json
 import re
+import shutil
 import time
 import urllib.request
 import zipfile
 from collections.abc import Iterator
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import numpy as np
@@ -26,15 +28,44 @@ PHOTO_URL = COCO_URL + "/{split}2017/{id:012d}.jpg"
 LVIS_URL = "https://s3-us-west-2.amazonaws.com/dl.fbaipublicfiles.com/LVIS/lvis_v1_{split}.json.zip"
 
 
-def fetch(url: str, path: Path) -> Path:
-    """Download `url` to `path` unless it is there. A partial file never gets the final name."""
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        print(f"downloading {url}")
-        part = path.with_suffix(path.suffix + ".part")
-        urllib.request.urlretrieve(url, part)
-        part.replace(path)
+def fetch(url: str, path: Path, tries: int = 4) -> Path:
+    """Download `url` to `path` unless it is there.
+
+    What has arrived is kept in `<path>.part`, which gets the final name once it is whole. After a broken connection, or
+    in the next run of a script that was stopped, the download goes on from the end of that piece. It gives up after
+    `tries` failures in a row that brought nothing new."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part, failures = path.with_suffix(path.suffix + ".part"), 0
+    while not path.exists():
+        before = part.stat().st_size if part.exists() else 0
+        try:
+            _fetch_rest(url, part)
+            part.replace(path)
+        except (OSError, http.client.HTTPException):
+            failures = 0 if part.exists() and part.stat().st_size > before else failures + 1
+            if failures >= tries:
+                raise
+            time.sleep(2 ** failures)
     return path
+
+
+def _fetch_rest(url: str, part: Path) -> None:
+    """Add to `part` the bytes of `url` that it lacks. A piece older than the file on the server is not used."""
+    with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30) as r:
+        total = int(r.headers["Content-Length"])
+        changed = parsedate_to_datetime(r.headers["Last-Modified"]).timestamp()
+    have = part.stat().st_size if part.exists() else 0
+    if have > total or have and part.stat().st_mtime < changed:
+        have = 0
+    if have < total:
+        print(f"downloading {url}, " + (f"going on at {have / 1e6:.0f} of " if have else "") + f"{total / 1e6:.0f} MB",
+              flush=True)
+        request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"})
+        with urllib.request.urlopen(request, timeout=30) as r:
+            with part.open("ab" if have and r.status == 206 else "wb") as f:    # 206: the server sends only the rest
+                shutil.copyfileobj(r, f, 1 << 20)
+    if part.stat().st_size != total:
+        raise ConnectionError(f"{url} broke off at {part.stat().st_size} of {total} bytes")
 
 
 def stream_json(archive: Path, member: str, keys: tuple[str, ...], chunk: int = 1 << 22) -> Iterator[tuple[str, dict]]:
