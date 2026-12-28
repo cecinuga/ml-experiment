@@ -33,16 +33,21 @@ def summarise(rows: list[dict[str, float]]) -> dict[str, list[float]]:
     return {k: [float(np.mean([r[k] for r in rows])), float(np.ptp([r[k] for r in rows]))] for k in rows[0]}
 
 
-def sheet(columns: dict[str, torch.Tensor], path: Path, zoom: int = 3, header: int = 26) -> None:
+def title_bar(text: str, width: int, height: int = 26) -> np.ndarray:
+    """A white bar (height, width, 3) with a line of text, to put above a picture."""
+    bar = np.full((height, width, 3), 255, np.uint8)
+    cv2.putText(bar, text, (2, height - 9), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (40, 40, 40), 1, cv2.LINE_AA)
+    return bar
+
+
+def sheet(columns: dict[str, torch.Tensor], path: Path, zoom: int = 3) -> None:
     """Write pictures (N, 3, H, W) in 0-1 side by side as a PNG: one named column each, one row per scene."""
     strips = []
     for name, pictures in columns.items():
         tiles = (pictures.clamp(0, 1) * 255).round().byte().permute(0, 2, 3, 1).numpy()[..., ::-1]
         tiles = [cv2.resize(t, None, fx=zoom, fy=zoom, interpolation=cv2.INTER_NEAREST) for t in tiles]
         tiles = [cv2.copyMakeBorder(t, 0, 6, 0, 6, cv2.BORDER_CONSTANT, value=(255, 255, 255)) for t in tiles]
-        top = np.full((header, tiles[0].shape[1], 3), 255, np.uint8)
-        cv2.putText(top, name, (2, header - 9), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (40, 40, 40), 1, cv2.LINE_AA)
-        strips.append(np.concatenate([top, *tiles]))
+        strips.append(np.concatenate([title_bar(name, tiles[0].shape[1]), *tiles]))
     path.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(path), np.concatenate(strips, 1))
 

@@ -230,3 +230,6 @@ __marimo__/
 
 # The photos of world-transfer-model, rebuilt by its scripts/get_dataset.py
 /world-transfer-model/dataset*/
+
+# Pictures that its scripts draw
+/world-transfer-model/outputs/
