@@ -1,11 +1,12 @@
 # World transfer models: usage guide
 
-How to install, train, watch the training in MLflow, score and draw. For what the two models are, why they are built
-this way and what they gave, read the [README](../README.md) first. Run every command from this folder
+How to install, train, watch the training in MLflow, run the networks, score and draw. For what the two models are, why
+they are built this way and what they gave, read the [README](../README.md) first. Run every command from this folder
 (`world-transfer-model/`).
 
 **Contents:** [Quick start](#quick-start) · [Setup](#setup) · [Training](#training-trainpy) ·
-[Watching it in MLflow](#watching-it-in-mlflow) · [Scoring and drawing](#scoring-and-drawing-evaluatepy) ·
+[Watching it in MLflow](#watching-it-in-mlflow) · [Inference](#inference-inferpy) ·
+[Scoring and drawing](#scoring-and-drawing-evaluatepy) ·
 [One transformation at a time](#one-transformation-at-a-time-shape_or_colourpy) ·
 [The photo dataset](#the-photo-dataset-get_datasetpy) · [Checks on real data](#checks-on-real-data) ·
 [The knobs, in Python](#the-knobs-in-python) · [Tests](#tests) · [Layout](#layout)
@@ -19,6 +20,7 @@ uv run scripts/train.py --config configs/smoke.toml         # a few seconds: doe
 
 uv run scripts/train.py                                     # proposal A, Token WTM
 uv run scripts/train.py --set model.kind=field              # proposal B, Field WTM
+uv run scripts/infer.py checkpoints/token-seed0.pt checkpoints/field-seed0.pt    # one scene: what goes in and out
 uv run scripts/evaluate.py checkpoints/token-seed0.pt checkpoints/field-seed0.pt --sheets outputs
 ```
 
@@ -83,6 +85,49 @@ second logged step: with `--set train.log_every=10` they come sooner.
 
 `val/picture` is the error on 12 worlds that are never trained on: if it stops falling while `train/picture` goes on, the
 network is learning worlds by heart, and `data.worlds` should grow.
+
+## Inference: `infer.py`
+
+```bash
+uv run scripts/infer.py checkpoints/token-seed0.pt                                  # scene 0, to a world that the seed picks
+uv run scripts/infer.py checkpoints/token-seed0.pt checkpoints/field-seed0.pt --seed 3 --world 12 --size 0.1
+uv run scripts/infer.py checkpoints/token-seed0.pt --seed 3 --world 5               # the same scene, to another world
+uv run scripts/infer.py checkpoints/token-seed0.pt --seed 3 --world 5 --size inf --position inf --light inf
+```
+
+The weights are not in git. `train.py` writes them into `checkpoints/`, and the smoke run's `checkpoints/smoke.pt` works
+too, but it has learned nothing. The second command writes this to `outputs/infer.png`:
+
+![The four inputs of the networks above; the two results and the true counterpart below](images/inference.png)
+
+*Above, what goes in. Below, what comes out, next to the right answer. In the bank, the four matches of an object are
+outlined in the colour of its box, the best one thicker.*
+
+Both networks are called in the same way, `net(image, seen, plan, bank)`, and each option decides one of these inputs:
+
+| Input | What it is | Decided by | On a photo, it would come from |
+|---|---|---|---|
+| `image` | the picture, (1, 3, 64, 64), colours 0 to 1 | `--seed`, `--source` | the photo |
+| `seen` | what is in the picture: purpose, place, size and mask of each object, and the light | the same scene | a segmenter, and a word vector for each name it gives |
+| `bank` | the target world: 30 cut-outs with their purposes. Another world is another bank, with the same weights | `--world` | a folder of cut-outs, named |
+| `plan` | what to draw and where: the matches of each object, its new box, the new light. Computed from `seen` and `bank`, with no weights | the thresholds, `--k` | the same code |
+
+So a threshold never enters a network: it changes the plan, and the network draws the plan. The script prints the plan
+too, next to what the world would like without thresholds.
+
+| Option | Default | What it does |
+|---|---|---|
+| `--seed N` | `0` | which scene is drawn |
+| `--source W` | picked by the seed | world the scene is in, 0 to 19. No network was trained on these 20 worlds |
+| `--world W` | picked by the seed | world to send it to, 0 to 19. The scene stays the same |
+| `--size T`, `--position T`, `--light T` | `0` | how far each may go toward the world's habits; units [below](#the-knobs-in-python) |
+| `--purpose T` | `2` | objects with no counterpart within this cosine distance stay as they are. At 2 none does; try 0.2 to 0.4, where 62% to 4% of the objects stay |
+| `--k K` | `4` | matches per object, 1 to 30 |
+| `--out FILE` | `outputs/infer.png` | picture to write |
+
+**A photo of your own does not work yet.** The last column of the first table says what is missing: a segmenter for
+`seen` and real cut-outs for `bank`. The networks would also have to be trained on photos, because so far they have only
+seen drawings of 64x64 pixels.
 
 ## Scoring and drawing: `evaluate.py`
 
@@ -204,5 +249,6 @@ uv run pytest                                               # synthetic data, ab
 | `wtm/token_model.py`, `wtm/field_model.py` | proposal A, proposal B |
 | `wtm/training.py`, `wtm/config.py` | losses, batches, training loop, settings |
 | `wtm/evaluate.py`, `wtm/judge.py` | scores, and the small network that measures boxes on pictures |
+| `scripts/infer.py` | one scene through the networks, with all their inputs drawn |
 | `scripts/get_dataset.py`, `configs/worlds.toml` | the photo dataset, and which worlds it looks for |
 | `docs/architecture-draft.md` | the definition of the task both models start from |

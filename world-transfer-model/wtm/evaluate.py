@@ -38,14 +38,20 @@ class TransferSet:
     seen: Observation
 
 
-def transfer_set(worlds: Worlds, n: int, per_purpose: int, seed: int) -> TransferSet:
-    """n scenes of random worlds, each to be sent to a random other world of the same table."""
+def transfer_set(worlds: Worlds, n: int, per_purpose: int, seed: int, source: int | None = None,
+                 target: int | None = None) -> TransferSet:
+    """n scenes of random worlds, each to be sent to a random other world of the same table. `source` and `target`
+    choose the rows of the table instead; the same seed and source give the same scenes, whatever the target."""
     g = torch.Generator().manual_seed(seed)
-    source = torch.randint(0, len(worlds), (n,), generator=g)
-    target = (source + torch.randint(1, len(worlds), (n,), generator=g)) % len(worlds)
-    scenes = draw_layouts(worlds, source, g)
+    sources = torch.randint(0, len(worlds), (n,), generator=g)
+    if source is not None:
+        sources = torch.full((n,), source)
+    targets = (sources + torch.randint(1, len(worlds), (n,), generator=g)) % len(worlds)
+    if target is not None:
+        targets = torch.full((n,), target)
+    scenes = draw_layouts(worlds, sources, g)
     image, visible = render(scenes, worlds)
-    return TransferSet(worlds, scenes, target, target, build_bank(worlds, torch.arange(len(worlds)), per_purpose, g),
+    return TransferSet(worlds, scenes, targets, targets, build_bank(worlds, torch.arange(len(worlds)), per_purpose, g),
                        image, visible, observe(scenes, worlds, visible, g))
 
 
