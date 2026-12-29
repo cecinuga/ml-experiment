@@ -9,6 +9,7 @@ import torch
 
 from morphing.evaluate import (Look, describe_codes, edge_strength, kernel_distance, largest_jump, novelty,
                                principal_components, rebuild, rebuild_linear, score_ends, score_middles)
+from morphing.losses import kl_per_dimension
 
 
 @pytest.fixture
@@ -58,6 +59,7 @@ def test_scores_of_a_network(net, noise):
     assert ends["psnr"] < 20 and 0 <= ends["sharpness"] < 1                 # it has learned nothing
     codes = describe_codes(net, x_a)
     assert codes["mean_length"] < codes["sampled_length"] and codes["shell"] == math.sqrt(6)
+    assert codes["kl"] == pytest.approx(kl_per_dimension(*net.encode(x_a)).sum().item(), rel=1e-5)
 
 
 def test_nothing_is_new_in_a_linear_decoder(net, noise):

@@ -31,7 +31,7 @@ from torch import Tensor, nn
 from stwm_utils.metrics import psnr, ssim
 
 from .interpolate import PATHS, slerp
-from .losses import IMAGENET_MEAN, IMAGENET_STD
+from .losses import IMAGENET_MEAN, IMAGENET_STD, kl_per_dimension
 from .model import BetaVAE
 
 BATCH = 125
@@ -165,13 +165,14 @@ def score_middles(net: BetaVAE, look: Look, x_a: Tensor, x_b: Tensor, others: Te
 
 @torch.inference_mode()
 def describe_codes(net: BetaVAE, x: Tensor) -> dict[str, float]:
-    """Where the codes lie: the typical length of a mean code and of a sampled one, next to sqrt(d), the radius of the
-    shell that a standard Gaussian fills, and the mean cosine between the codes of two different photos."""
+    """What the codes hold and where they lie: the KL divergence in nats, the typical length of a mean code and of a
+    sampled one, next to sqrt(d), the radius of the shell that a standard Gaussian fills, and the mean cosine between
+    the codes of two different photos."""
     codes = [net.encode(x[i:i + BATCH]) for i in range(0, len(x), BATCH)]
     mu, logvar = (torch.cat(part) for part in zip(*codes))
     unit = mu / mu.norm(dim=1, keepdim=True)
     n = len(unit)
     cosine = ((unit @ unit.T).sum() - n) / (n * (n - 1))
-    return {"mean_length": mu.norm(dim=1).mean().item(),
+    return {"kl": kl_per_dimension(mu, logvar).sum().item(), "mean_length": mu.norm(dim=1).mean().item(),
             "sampled_length": (mu.square() + logvar.exp()).sum(1).sqrt().mean().item(),
             "shell": mu.shape[1] ** 0.5, "cosine": cosine.item()}

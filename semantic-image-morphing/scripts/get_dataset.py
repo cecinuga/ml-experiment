@@ -39,7 +39,7 @@ COPY_BITS = 56          # of 256: photos whose fingerprints differ by less count
                         # by eye, every true copy is below 51. So are different cars on the same white background, and
                         # leaving a hundred of those out of 7,900 costs nothing
 EXAMPLES = """examples:
-  uv run scripts/get_dataset.py                                # downloads 2.8 GB, stores 90 MB, about 3 minutes
+  uv run scripts/get_dataset.py                                # downloads 2.8 GB, keeps 110 MB, about 3 minutes
   uv run scripts/get_dataset.py                                # again: checks it, and makes only what is missing
   uv run scripts/get_dataset.py --check                        # only say what is there
   uv run scripts/get_dataset.py --sheet outputs/dataset.jpg    # look at it: random photos of each folder"""
