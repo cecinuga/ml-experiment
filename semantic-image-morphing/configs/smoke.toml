@@ -1,0 +1,21 @@
+# A few seconds end to end on drawn pictures: every loss, score and file reaches MLflow. It learns nothing useful.
+
+[run]
+name = "smoke"
+ckpt_dir = "checkpoints/smoke"
+experiment = "semantic-image-morphing-smoke"
+
+[data]
+root = "cache/drawn"
+drawn = true
+workers = 0
+
+[model]
+latent_dim = 8
+width = 8
+
+[train]
+epochs = 4
+batch_size = 16
+log_every = 1
+eval_every = 2

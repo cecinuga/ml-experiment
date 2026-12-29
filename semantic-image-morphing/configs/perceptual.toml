@@ -1,0 +1,5 @@
+# The recommended upgrade of the specification: a VGG16 term in the loss, for sharper pictures. About 4 times slower to
+# train than the baseline. The first run downloads the VGG16 weights (528 MB).
+
+[loss]
+perceptual = 0.1
