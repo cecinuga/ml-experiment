@@ -37,6 +37,8 @@ def test_kernel_distance_is_zero_for_the_same_source_and_grows_with_the_shift():
     a, b = torch.randn(400, 16), torch.randn(400, 16)
     same, near, far = (kernel_distance(a, b + shift) for shift in (0, 0.5, 1))
     assert abs(same) < 0.02 and same < near < far
+    loud = torch.rand(400, 1) * 10 + 0.1                                    # loud pictures count as much as quiet ones
+    assert kernel_distance(a * loud, b + 1) == pytest.approx(far, rel=1e-5)
 
 
 def test_equal_steps_have_the_smallest_jump(noise):

@@ -8,9 +8,9 @@ the plain cross-fade, the baseline without a network:
 novelty     how much of the middle no mix of the known pictures explains: the two ends, and the picture of the origin.
             With a decoder that only adds up patterns, every path gives such a mix. So a cross-fade scores 0, and so does
             any path through a linear decoder: this measures what the network's curvature is worth
-strangeness kernel distance (KID, Binkowski et al., 2018) from the middles to pictures the decoder draws for photos,
-            on VGG16 features, over the distance between its cars and its dogs: at 1 the middles are as far from the
-            pictures as a car is from a dog. A sharper decoder has louder features, and the unit takes that out
+strangeness kernel distance (after KID, Binkowski et al., 2018) from the middles to pictures the decoder draws for
+            photos, on VGG16 features, over the distance between its cars and its dogs: at 1 the middles are as far
+            from the pictures as a car is from a dog
 sharpness   edges in the middle against those of the ends. Averaging unrelated pictures keeps 1 / sqrt(2) = 0.71
 jump        the largest step between neighbouring frames, as a share of the whole way. Equal steps score 1 / steps
 
@@ -62,12 +62,15 @@ def in_batches(function: Callable[[Tensor], Tensor], x: Tensor) -> Tensor:
 
 
 def kernel_distance(a: Tensor, b: Tensor) -> float:
-    """KID: the unbiased squared MMD between two sets of features (N, d) and (M, d), with the kernel (a.b / d + 1)^3.
-    About 0 when both come from the same distribution (it can be slightly negative), larger as they differ."""
-    a, b = a.double(), b.double()
+    """The unbiased squared MMD between two sets of features (N, d) and (M, d), with the kernel (cos + 1)^3. About 0
+    when both come from the same distribution (it can be slightly negative), larger as they differ.
+
+    KID has the same kernel on a.b / d. A few pictures with loud features then decide the sum: over four draws of 250
+    pairs of training photos the score of the same network varied by 32%, and by 12% with the cosine."""
+    a, b = (nn.functional.normalize(x.double()) for x in (a, b))
 
     def kernel(x: Tensor, y: Tensor) -> Tensor:
-        return (x @ y.T / x.shape[1] + 1) ** 3
+        return (x @ y.T + 1) ** 3
 
     n, m = len(a), len(b)
     aa, bb = kernel(a, a), kernel(b, b)
