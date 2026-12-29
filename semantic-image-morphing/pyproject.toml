@@ -1,0 +1,37 @@
+[project]
+name = "semantic-image-morphing"
+version = "0.1.0"
+description = "Morph a car into a dog by walking through the latent space of a small convolutional beta-VAE"
+readme = "README.md"
+# Its own project, not part of the repo-root one (which pins Python >= 3.14 and a local path dependency).
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.6",
+    "torchvision>=0.19",          # the VGG16 of the perceptual loss and of the quality check
+    "numpy>=1.26",
+    "opencv-python-headless>=4.9", # reads, crops and writes pictures
+    "pillow>=10",                 # writes the animated GIFs
+    "mlflow>=3.19",               # where training runs are recorded and watched
+    "psutil>=6.0",                # lets MLflow record CPU and RAM while a run is going
+    "stwm-utils",                 # config files, MLflow record, downloads that resume: ../utils
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+stwm-utils = { path = "../utils", editable = true }
+# CPU-only PyTorch wheels: no multi-GB CUDA download. The code runs on the CPU.
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
