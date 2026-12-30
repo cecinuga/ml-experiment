@@ -28,8 +28,8 @@ SMALLEST = 0.01             # share of the photo below which GrabCut's answer is
 
 def split(features: Features, photo: Tensor) -> Tensor:
     """(3, H, W) in [0, 1] -> (32, 32) bool: the side of the normalised cut that is the object."""
-    maps = features(photo[None])
-    parts = [F.interpolate(maps[n], (NODES, NODES), mode="area") for n in ("relu4_2", "relu4_3")]
+    maps = features(photo[None], last="relu5_3")
+    parts = [F.interpolate(maps[n], (NODES, NODES), mode="bilinear", antialias=True) for n in ("relu4_3", "relu5_3")]
     f = torch.cat([F.normalize(p - p.mean((2, 3), keepdim=True), dim=1) for p in parts], 1)[0].flatten(1).T
     f = F.normalize(f).double()
     links = torch.where(f @ f.T > 0, 1.0, WEAK).double()

@@ -13,14 +13,15 @@ from torch import Tensor, nn
 
 CELL = 4                                    # pixels, the side of a cell
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)                        # of ImageNet, what VGG16 expects
-LAYERS = {3: "relu1_2", 8: "relu2_2", 11: "relu3_1", 13: "relu3_2", 15: "relu3_3", 20: "relu4_2", 22: "relu4_3"}
+LAYERS = {3: "relu1_2", 8: "relu2_2", 11: "relu3_1", 13: "relu3_2", 15: "relu3_3", 20: "relu4_2", 22: "relu4_3",
+          29: "relu5_3"}                    # the last one only finds objects, see objects.py
 PARTS = ("relu3_3", "relu4_3")              # the maps that tell which part of an object a place belongs to
 
-Maps = dict[str, Tensor]                    # {layer: (B, C, H / s, W / s)}, s = 1, 2, 4, 4, 4, 8, 8
+Maps = dict[str, Tensor]                    # {layer: (B, C, H / s, W / s)}, s = 1, 2, 4, 4, 4, 8, 8, 16
 
 
 class Features(nn.Module):
-    """VGG16 up to relu4_3, 7.6 million frozen weights."""
+    """The convolutions of VGG16, frozen: 7.6 million weights up to relu4_3, 7.1 million more up to relu5_3."""
 
     def __init__(self, pretrained: bool = True, bfloat16: bool = False) -> None:
         """pretrained: torchvision's ImageNet weights (528 MB, downloaded once). False = random ones, for tests."""
@@ -36,14 +37,16 @@ class Features(nn.Module):
         self.register_buffer("std", torch.tensor(STD)[:, None, None])
         self.eval().requires_grad_(False).to(memory_format=torch.channels_last)
 
-    def forward(self, x: Tensor) -> Maps:
-        """Photos (B, 3, H, W) in [0, 1], H and W multiples of 16 -> float32 maps."""
+    def forward(self, x: Tensor, last: str = "relu4_3") -> Maps:
+        """Photos (B, 3, H, W) in [0, 1], H and W multiples of 16 -> float32 maps, up to the layer `last`."""
         h, maps = ((x - self.mean) / self.std).contiguous(memory_format=torch.channels_last), {}
         with torch.autocast("cpu", torch.bfloat16, enabled=self.bfloat16):
             for i, layer in enumerate(self.layers):
                 h = layer(h)
                 if i in LAYERS:
                     maps[LAYERS[i]] = h
+                    if LAYERS[i] == last:
+                        break
         return {name: m.float() for name, m in maps.items()}
 
 

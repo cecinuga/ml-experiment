@@ -56,7 +56,7 @@ the search picks the wrong thing, give a box or a mask.
 | `--mask-a FILE`, `--mask-b FILE` | none | the object's outline: a picture of the photo's size, white on the object |
 | `--box-a L,T,R,B`, `--box-b L,T,R,B` | none | a box around the object in pixels: left, top, right, bottom |
 | `--whole-a`, `--whole-b` | off | the whole photo is the object: for a picture of fur, or to redraw a scene |
-| `--keep 0..1` | `0.5` | how much of A's lines and folds stays inside its outline. 0 = only the outline |
+| `--keep 0..1` | `1` | how much of A's lines and folds stays inside its outline. Below 1 the pieces of B win, at 0 only the outline is left |
 | `--pieces N` | `5` | size of the pieces of B that stay in one piece, in cells of 4 × 4 pixels: 0 = crumbs, 5 = eyes and stripes, 10 = half a face |
 | `--checkpoint FILE` | `checkpoints/painter-seed0.pt` | the painter |
 | `--slow` | off | fit the picture itself, 60 steps, instead of asking the painter. Needs no checkpoint |
@@ -183,7 +183,7 @@ car_mask, dog_mask = find_object(features, car), find_object(features, dog) # (H
 
 a, b = cut_out(car, car_mask, 256), cut_out(dog, dog_mask, 256)             # squares around the objects
 pair = prepare(features, a, b, pieces=5)                                    # which patch of the dog goes where
-square = paint(painter, pair, keep=0.5)                                     # (1, 3, 256, 256) in [0, 1]
+square = paint(painter, pair, keep=1.0)                                     # (1, 3, 256, 256) in [0, 1]
 write_image("furry-car.png", paste(car, car_mask, square, a.box))
 ```
 

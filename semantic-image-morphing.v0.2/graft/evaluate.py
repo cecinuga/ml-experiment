@@ -2,10 +2,14 @@
 
     lines     do the lines of A still run the same way, where A has its strongest ones? 1 = yes, 0 = no better than
               chance. New lines elsewhere, such as stripes on a door, cost nothing
-    colour    how much of the distance from A's colours to B's is covered: 0 = A's colours, 1 = B's
-    texture   the same for patterns: patches of 7 x 7 brightnesses at three scales
+    colour    distance to B's colours
+    texture   distance to B's patterns: patches of 7 x 7 brightnesses at three scales, whatever the contrast
     seams     how much the brightness jumps across the borders of the 4 x 4 cells, compared with inside them: 1 in a
               photo, more where the patches can still be seen
+
+Of a set of pairs `covered` tells which share of the two distances a way has covered: 0 = as far from B as A was, 1 = B
+itself. It compares the sums over all pairs. A mean of each pair's own share would be ruled by the few pairs that were
+alike from the start, where a small change is a large share.
 
 Lines and texture pull against each other. A copy of A has all lines and no texture of B, the bare patches have all of
 B's texture and hardly a line of A. A good picture has both.
@@ -20,7 +24,7 @@ import numpy as np
 import torch
 from stwm_utils.colour import mkl_colour_uint8
 from stwm_utils.data import to_uint8
-from stwm_utils.metrics import colour_closed, sliced_w2
+from stwm_utils.metrics import lab_cloud, sliced_w2
 
 from .features import CELL, Features
 from .painter import Painter
@@ -51,8 +55,9 @@ def lines_kept(y: np.ndarray, a: np.ndarray, inside: np.ndarray) -> float:
 
 
 def patches(luma: np.ndarray, inside: np.ndarray) -> list[np.ndarray]:
-    """For each scale (N, 49): the patches that lie inside, without their mean, because brightness is a colour."""
-    out = []
+    """For each scale (N, 49): the patches that lie inside, without their mean and in units of the object's contrast.
+    Brightness and contrast are the business of the colour score: to recolour an object must not look like progress."""
+    luma, out = luma / max(luma[inside].std(), 1e-3), []
     for _ in range(SCALES):
         whole = cv2.erode(inside.astype(np.uint8), np.ones((PATCH, PATCH)), borderValue=0) > 0
         rows, columns = np.where(whole)
@@ -96,17 +101,22 @@ class Judge:
                                  for c in (a, b))
         if self.inside.sum() < 1000 or inside_b.sum() < 1000:
             raise ValueError("the object is too thin to be scored")
-        self.colours_b = b_u8[inside_b]
-        self.patches_b = patches(brightness(b_u8), inside_b)
-        self.far = pattern_distance(patches(brightness(self.a), self.inside), self.patches_b)
+        self.colours_b, self.patches_b = lab_cloud(b_u8[inside_b]), patches(brightness(b_u8), inside_b)
 
     def __call__(self, y: np.ndarray) -> dict[str, float]:
         """y: (H, W, 3) uint8, A's square after the transfer."""
         luma = brightness(y)
         return {"lines": lines_kept(luma, brightness(self.a), self.inside),
-                "colour": colour_closed(y[self.inside], self.a[self.inside], self.colours_b),
-                "texture": 1 - pattern_distance(patches(luma, self.inside), self.patches_b) / max(self.far, 1e-6),
+                "colour": sliced_w2(lab_cloud(y[self.inside]), self.colours_b),
+                "texture": pattern_distance(patches(luma, self.inside), self.patches_b),
                 "seams": seams(luma, self.inside)}
+
+
+def covered(after: np.ndarray, before: np.ndarray, draws: int = 1000) -> tuple[float, float]:
+    """Distances to B of N pairs, after a transfer and before it -> (share of the distance covered, its standard
+    error). The error is the spread of the share when the pairs are drawn anew, with replacement."""
+    again = np.random.default_rng(0).integers(0, len(after), (draws, len(after)))
+    return 1 - after.sum() / before.sum(), float((1 - after[again].sum(1) / before[again].sum(1)).std())
 
 
 def recoloured(a: CutOut, b: CutOut) -> np.ndarray:

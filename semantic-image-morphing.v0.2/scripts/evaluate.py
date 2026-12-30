@@ -16,15 +16,16 @@ from stwm_utils.tracking import Run
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from graft.evaluate import Judge, all_ways, partners  # noqa: E402
+from graft.evaluate import Judge, all_ways, covered, partners  # noqa: E402
 from graft.features import Features  # noqa: E402
 from graft.objects import find_object  # noqa: E402
 from graft.training import load_painter  # noqa: E402
 from graft.transfer import PIECES, CutOut, cut_out  # noqa: E402
 
 SCORES = ("lines", "colour", "texture", "seams")
+START, SLOW = "A as it is", "slow way"
 DESCRIPTION = """Every object takes the look of an object of another kind. **lines**: A's lines are still there, 1 = \
-all, 0 = chance. **colour**, **texture**: share of the way from A to B. **seams**: 1 = none. No neural network judges."""
+all, 0 = chance. **colour**, **texture**: share of the distance from A to B that is covered. **seams**: 1 = none. No neural network judges."""
 EXAMPLES = """examples:
   uv run scripts/evaluate.py checkpoints/painter-seed0.pt --pairs 8 --slow 0          # a quick look
   uv run scripts/evaluate.py checkpoints/painter-seed*.pt --bfloat16                  # the table of the README
@@ -45,9 +46,14 @@ def overlap(found: np.ndarray, truth: np.ndarray) -> float:
     return float((found & truth).sum() / max((found | truth).sum(), 1))
 
 
-def summary(values: list[float]) -> str:
-    """Mean and its standard error over the pairs."""
-    return f"{np.mean(values):6.3f} ±{np.std(values) / max(len(values), 1) ** 0.5:.3f}"
+def summary(rows: list[dict], start: list[dict]) -> dict[str, tuple[float, float]]:
+    """{score: (value, standard error)} of one way. start: the rows of the untouched A for the same pairs."""
+    out = {}
+    for score in SCORES:
+        values, before = (np.array([r[score] for r in part]) for part in (rows, start))
+        out[score] = (covered(values, before) if score in ("colour", "texture") else
+                      (values.mean(), values.std() / len(values) ** 0.5))
+    return out
 
 
 def parse() -> argparse.Namespace:
@@ -84,7 +90,7 @@ def parse() -> argparse.Namespace:
 
 
 def score_part(a: argparse.Namespace, part: str, features: Features, painters: dict) -> tuple[list[dict], dict, list]:
-    """(one row per pair and way, seconds per pair of the two ways that count, rows of the sheet)."""
+    """(one row per pair and way with its distances to B, seconds per pair of the two ways that count, rows of the sheet)."""
     kinds, objects = read_part(a.dataset / part)
     rows, seconds, sheet = [], defaultdict(list), []
     cuts: list[CutOut] = [cut_out(photo, mask, a.size) for photo, mask in objects]
@@ -107,23 +113,24 @@ def score_part(a: argparse.Namespace, part: str, features: Features, painters: d
 
 
 def report(rows: list[dict], part: str) -> dict[str, float]:
-    """Print the table of a part. Returns {"way/score": mean}. The last block has only the pairs of the slow way."""
-    means = {}
-    mine = [r for r in rows if r["part"] == part]
-    few = {r["pair"] for r in mine if r["way"] == "slow way"}
-    for title, wanted in (("all pairs", {r["pair"] for r in mine}), ("the pairs of the slow way", few)):
-        if not wanted:
+    """Print the table of a part, and one of the pairs that the slow way did too. Returns {"way/score": value}, of all
+    the pairs that a way did."""
+    rows, values = [r for r in rows if r["part"] == part], {}
+    few = {r["pair"] for r in rows if r["way"] == SLOW}
+    everything = {r["pair"] for r in rows}
+    tables = {"the pairs of the slow way": few, "all pairs": everything}
+    for title, wanted in tables.items():
+        if not wanted or title != "all pairs" and wanted == everything:
             continue
         print(f"\n{part}, {title}: {len(wanted)}\n{'':28}" + "".join(f"{s:>16}" for s in SCORES))
-        for way in dict.fromkeys(r["way"] for r in mine):
-            values = [r for r in mine if r["way"] == way and r["pair"] in wanted]
-            if way == "slow way" and wanted != few:
-                continue
-            print(f"{way:28}" + "".join(f"{summary([v[s] for v in values]):>16}" for s in SCORES))
-            if wanted == few or way != "slow way":
-                means |= {f"{way}/{s}": float(np.mean([v[s] for v in values])) for s in SCORES
-                          if f"{way}/{s}" not in means}
-    return means
+        by_way = {way: [r for r in rows if r["way"] == way and r["pair"] in wanted] for way in
+                  dict.fromkeys(r["way"] for r in rows)}
+        for way, mine in by_way.items():
+            if len(mine) == len(wanted):
+                scores = summary(mine, by_way[START])
+                print(f"{way:28}" + "".join(f"{v:9.3f} ±{e:.3f}" for v, e in scores.values()))
+                values |= {f"{way}/{name}": float(v) for name, (v, _) in scores.items()}
+    return values
 
 
 def main() -> None:

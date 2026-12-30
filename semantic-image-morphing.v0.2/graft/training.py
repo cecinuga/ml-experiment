@@ -30,9 +30,10 @@ from .data import Views, draw_dataset
 from .features import CELL, Features, Maps, grid, pick
 from .matching import copy, match
 from .painter import Painter
-from .transfer import KEEP, PIECES
+from .transfer import PIECES
 
 VAL_PAIRS = 16              # photos whose neighbours in the list are their B
+VAL_KEEP = 0.5              # the middle of what the painter trains on
 DESCRIPTION = """The **painter** turns patches of photo B, copied into the layout of photo A, into a picture with the \
 shape of A and the look of B. It trains on photos of anything, without labels.
 
@@ -91,10 +92,10 @@ def validate(painter: Painter, features: Features, photos: Tensor, cfg: LossCfg)
             maps_a, maps_b = features(a), features(b)
             chosen = match_whole(maps_a, maps_b, PIECES)
             mosaic = copy(b, chosen, grid(maps_a), CELL)
-            painted = [painter(a, maps_a, b, maps_b, chosen, torch.tensor([k])).clamp(0, 1) for k in (0.0, KEEP, 1.0)]
+            painted = [painter(a, maps_a, b, maps_b, chosen, torch.tensor([k])).clamp(0, 1) for k in (0.0, VAL_KEEP, 1.0)]
             for name, y in (("mosaic_", mosaic), ("", painted[1])):
                 torch.manual_seed(i)
-                parts = different_photos(y, features(y), maps_a, b, maps_b, chosen, torch.tensor([KEEP]), cfg)
+                parts = different_photos(y, features(y), maps_a, b, maps_b, chosen, torch.tensor([VAL_KEEP]), cfg)
                 for part, value in (parts | {"loss": sum(parts.values())}).items():
                     sums[name + part] = sums.get(name + part, 0) + value.item() / len(photos)
             if i < 6:

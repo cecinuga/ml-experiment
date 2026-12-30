@@ -7,7 +7,7 @@ import pytest
 import torch
 from stwm_utils.testing import texture
 
-from graft.evaluate import Judge, all_ways, brightness, lines_kept, partners, recoloured, seams
+from graft.evaluate import Judge, all_ways, brightness, covered, lines_kept, partners, recoloured, seams
 from graft.transfer import CutOut
 
 
@@ -34,13 +34,26 @@ def test_lines_know_directions_and_not_contrast():
     assert abs(lines_kept(*noise, everywhere)) < 0.1
 
 
-def test_a_has_all_lines_and_nothing_of_b_and_b_the_opposite():
+def test_a_has_all_lines_and_b_is_at_no_distance_from_itself():
     a, b = stripes(24, 0.3), texture(128, 128, 3)
     judge = Judge(cut(a), cut(b))
     of_a, of_b = judge(a), judge(b)
-    assert of_a["lines"] == pytest.approx(1, abs=1e-3) and of_a["colour"] == of_a["texture"] == 0
-    assert of_b["colour"] == pytest.approx(1, abs=0.02) and of_b["texture"] == pytest.approx(1, abs=0.05)
-    assert abs(of_b["lines"]) < 0.5
+    assert of_a["lines"] == pytest.approx(1, abs=1e-3) and abs(of_b["lines"]) < 0.5
+    assert of_b["colour"] < 0.02 * of_a["colour"] and of_b["texture"] < 0.05 * of_a["texture"]
+
+
+def test_texture_ignores_brightness_and_contrast():
+    a, b = stripes(24, 0.3), texture(128, 128, 3)
+    judge = Judge(cut(a), cut(b))
+    assert judge(b // 2 + 60)["texture"] < 0.1 * judge(a)["texture"]
+    assert judge(a // 2 + 60)["texture"] == pytest.approx(judge(a)["texture"], rel=0.05)
+
+
+def test_covered_is_a_share_of_the_sums():
+    before = np.array([10.0, 20.0, 1.0])
+    assert covered(before, before) == (0, 0) and covered(before * 0, before) == (1, 0)
+    share, error = covered(np.array([5.0, 10.0, 2.0]), before)      # the last pair alone would say -100%
+    assert share == pytest.approx(1 - 17 / 31) and 0 < error < 0.5
 
 
 def test_seams_see_the_grid_of_the_cells():
@@ -52,8 +65,9 @@ def test_seams_see_the_grid_of_the_cells():
 
 def test_recoloured_takes_the_colours_and_keeps_the_lines():
     a, b = texture(128, 128, 1), texture(128, 128, 2) // 3 + 100
-    score = Judge(cut(a), cut(b))(recoloured(cut(a), cut(b)))
-    assert score["colour"] > 0.8 and score["lines"] > 0.7
+    judge = Judge(cut(a), cut(b))
+    before, after = judge(a), judge(recoloured(cut(a), cut(b)))
+    assert after["colour"] < 0.2 * before["colour"] and after["lines"] > 0.7
 
 
 def test_partners_are_of_another_kind_and_used_once():

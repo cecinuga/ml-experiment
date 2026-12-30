@@ -20,7 +20,7 @@ from .matching import OBJECT, copy, cover, match, mirrored
 from .painter import Painter
 
 MARGIN = 1.12               # the square around an object is this much larger than its longer side
-KEEP, PIECES = 0.5, 5       # the defaults of the two knobs
+KEEP, PIECES = 1.0, 5       # the defaults of the two knobs, chosen by eye on dataset/look
 BANDS = 4                   # of the pyramid that the slow way changes instead of pixels
 
 
