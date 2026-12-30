@@ -1,0 +1,24 @@
+# Half a minute end to end on drawn pictures and with a VGG16 of random weights: every loss, score and file reaches
+# MLflow. It learns nothing useful.
+
+[run]
+name = "smoke"
+ckpt_dir = "checkpoints/smoke"
+experiment = "semantic-image-morphing-smoke"
+
+[data]
+root = "cache/drawn"
+drawn = true
+size = 64
+workers = 0
+
+[model]
+width = 16
+blocks = 1
+
+[train]
+steps = 6
+batch_size = 4
+warmup = 2
+log_every = 1
+eval_every = 3
