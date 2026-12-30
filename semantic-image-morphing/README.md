@@ -9,6 +9,9 @@ A small convolutional network learns to redraw cars and dogs. It never sees a la
 numbers of a car to those of a dog then gives pictures that belong to neither: the cabin of a pickup truck turns into a
 head (second row), and a windscreen into a dark ear (fifth row).
 
+For the other reading of "morph a car into a dog", a car that keeps its shape and wears the dog, see
+[version 0.2](../semantic-image-morphing.v0.2).
+
 It works, with two reservations that the [results](#results) put in numbers. The pictures are blurry, because 128
 numbers cannot hold a photo. And 93% of a middle picture is still a mix of its two ends, only a much better mix than
 fading.

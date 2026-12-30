@@ -1,0 +1,6 @@
+# Photos, checkpoints, drawn pictures and what the scripts write: large, and made again by the scripts. The MLflow store
+# is outside, in ../mlruns/
+/dataset/
+/checkpoints/
+/cache/
+/outputs/
