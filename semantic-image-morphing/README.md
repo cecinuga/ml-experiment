@@ -256,6 +256,7 @@ Written down before the first run on photos, and measured on the validation phot
 | SLERP before LERP before the cross-fade | SLERP yes. LERP is no better than the cross-fade |
 | the perceptual term makes edges 1.5 times stronger for at most 1 dB | 1.12 times, for 0.1 dB |
 | the codes lie much nearer the centre than the shell | wrong. They lie on it, so all 128 numbers are in use |
+| cutting the gradient to length 1 happens at every step and does no harm, since AdamW divides by the gradient's size anyway | every step, yes. The loss ends at 595 with it and at 597 without, where two seeds differ by 1 to 2 |
 
 ## What differs from the specification
 
