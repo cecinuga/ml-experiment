@@ -33,6 +33,7 @@ Not every experiment uses all of them: each folder's `pyproject.toml` lists its 
 | [World Transfer Model v0.2](world-transfer-model.v0.2) | Does the World Transfer Model architecture hold up on real photos? |
 | [SF-InstUNet v0.1](domain-generalizable-segmentation.v0.1) | Can a U-Net keep segmenting when the look of the images changes? |
 | [Semantic image morphing](semantic-image-morphing) | Can a car turn into a dog by walking through a VAE's latent space? |
+| [Semantic image morphing v0.2](semantic-image-morphing.v0.2) | Can any object take the look of another one and keep its own shape? |
 
 The numbers below are a snapshot. Each folder's README has the full results, their setup and their limits.
 
@@ -107,6 +108,18 @@ latent codes.
 - **Tracks:** how well the two ends are redrawn (PSNR, SSIM, sharpness), what a code costs in nats, and whether the
   middle pictures are more than a cross-fade.
 - **So far:** smooth but blurry morphs, and the middles are still mostly a mix of their two ends.
+
+### [Semantic image morphing v0.2](semantic-image-morphing.v0.2): the shape of A, the skin of B
+
+Photo A keeps its shape, its place and its background, and its object takes the look of the object of photo B. Frozen
+VGG16 features tell which patch of B plays the role of each patch of A. A small convolutional network (1.58 million
+weights, the only trained part) repaints the copied patches with A's lines. It trains on photos of anything, without
+labels.
+
+- **Tracks:** how many of A's lines survive, how much of the way to B's colours and patterns is covered, and visible
+  seams, on 13 kinds of objects kept out of the training and on familiar ones.
+- **So far:** 76% of the lines and 70% of the colours in one pass of 0.7 seconds, the same for kinds it never saw.
+  Finding the object without an outline works on 4 photos in 10.
 
 ## Around the experiments
 

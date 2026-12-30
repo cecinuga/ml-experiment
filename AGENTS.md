@@ -43,6 +43,7 @@ is a folder that changes one idea; what the versions share lives once, in `utils
 | `world-transfer-model/` | World transfer: two small models that redraw a scene with the entities of another world, and the draft that defines the task. Prototypes, trained and scored on drawn worlds, without labels or pairs |
 | `world-transfer-model.v0.2/` | The World Transfer Model document built on real photos, entity by entity: frozen encoder and decoder, purposes in closed form, one small trained network, no labels. Three sizes: toy, medium, big. Its dataset script uses that of `world-transfer-model/` |
 | `semantic-image-morphing/` | A car becomes a dog: a small convolutional beta-VAE trained on photos without labels or pairs, morphs through its latent space, and a check of whether they are more than cross-fades |
+| `semantic-image-morphing.v0.2/` | The object of one photo takes the appearance of the object of another and keeps its shape: patches matched with frozen VGG16 features, repainted by a small convolutional network that trains on photos of anything, without labels. Tested on kinds of objects kept out of the training |
 
 - Each of these folders is its own uv project with its own `pyproject.toml`: run commands from inside the folder. The `pyproject.toml` at the
   root is not the STWM environment.
