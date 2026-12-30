@@ -30,6 +30,7 @@ Not every experiment uses all of them: each folder's `pyproject.toml` lists its 
 | [Semantic STWM v1.0](semantic-style-transfer-world-model.v1.0) | Can each object become its analogue in another world? |
 | [WorldSwap v0.1](world-swap.v0.1) | Can every object of a street video be swapped for one from a forest, in real time? |
 | [World transfer models](world-transfer-model) | Can two small networks redraw a whole scene with another world's entities? |
+| [World Transfer Model v0.2](world-transfer-model.v0.2) | Does the World Transfer Model architecture hold up on real photos? |
 | [SF-InstUNet v0.1](domain-generalizable-segmentation.v0.1) | Can a U-Net keep segmenting when the look of the images changes? |
 | [Semantic image morphing](semantic-image-morphing) | Can a car turn into a dog by walking through a VAE's latent space? |
 | [Semantic image morphing v0.2](semantic-image-morphing.v0.2) | Can any object take the look of another one and keep its own shape? |
@@ -78,6 +79,18 @@ entity, *Field WTM* redraws it in one pass. Both are tested on drawn worlds, whe
 - **Tracks:** pixel error on and off the objects, shadows, small details kept, sharpness and whether the output looks
   like the target world, against simply pasting a cut-out.
 - **So far:** both beat pasting on object error (0.075 and 0.073 against 0.093). Not trained on photos yet.
+
+### [World Transfer Model v0.2](world-transfer-model.v0.2): the architecture document, on photos
+
+A bus in a street becomes a train on the railway: every entity of a photo is replaced by the one that serves the same
+purpose in another world, and drawn in the place, light and pose of the old one. One small network is trained, by putting
+photos it took apart back together, without labels.
+
+- **Tracks:** whether a match serves the same purpose, the error of rebuilt entities, how well light and pose follow the
+  place, and how often a picture looks like its target world, all against simply pasting a cut-out.
+- **So far:** the purpose is right for 74% of the entities (looks alone 68%, chance 24%), also in worlds that were never
+  trained on. New entities get the light of the place to within 5%, but pasting them with a computed light is still closer to
+  the photo, and one picture in three looks like its target world.
 
 ### [SF-InstUNet v0.1](domain-generalizable-segmentation.v0.1): segmentation that generalises
 
