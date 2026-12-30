@@ -25,7 +25,8 @@ from graft.transfer import PIECES, CutOut, cut_out  # noqa: E402
 SCORES = ("lines", "colour", "texture", "seams")
 START, SLOW = "A as it is", "slow way"
 DESCRIPTION = """Every object takes the look of an object of another kind. **lines**: A's lines are still there, 1 = \
-all, 0 = chance. **colour**, **texture**: share of the distance from A to B that is covered. **seams**: 1 = none. No neural network judges."""
+all, 0 = chance. **colour**, **texture**: share of the distance from A to B that is covered. **seams**: 1 = none. No \
+neural network judges."""
 EXAMPLES = """examples:
   uv run scripts/evaluate.py checkpoints/painter-seed0.pt --pairs 8 --slow 0          # a quick look
   uv run scripts/evaluate.py checkpoints/painter-seed*.pt --bfloat16                  # the table of the README
@@ -51,8 +52,8 @@ def summary(rows: list[dict], start: list[dict]) -> dict[str, tuple[float, float
     out = {}
     for score in SCORES:
         values, before = (np.array([r[score] for r in part]) for part in (rows, start))
-        out[score] = (covered(values, before) if score in ("colour", "texture") else
-                      (values.mean(), values.std() / len(values) ** 0.5))
+        is_distance = score in ("colour", "texture")
+        out[score] = covered(values, before) if is_distance else (values.mean(), values.std() / len(values) ** 0.5)
     return out
 
 

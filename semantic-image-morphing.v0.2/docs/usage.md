@@ -164,7 +164,7 @@ the pairs and its standard error.
 | `--size PX` | `256` | side of the squares |
 | `--find` | off | also look for every object without its outline, and compare with the outline |
 | `--bfloat16` | off | half precision: faster on CPUs with AMX |
-| `--out FOLDER` | `outputs/evaluate` | `scores.csv` with every pair, and the sheets |
+| `--out FOLDER` | `outputs/evaluate` | `scores.csv` with every pair, where colour and texture are distances to B and not yet shares, and the sheets |
 | `--sheet N` | `12` | pairs of each part to draw |
 | `--tracking-uri URI` | as in training | the MLflow store |
 

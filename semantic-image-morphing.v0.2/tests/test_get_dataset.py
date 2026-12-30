@@ -6,7 +6,6 @@ import json
 import zipfile
 
 import cv2
-import numpy as np
 import pytest
 from stwm_utils.testing import texture
 

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -41,7 +40,7 @@ LOOK = {"car": (97679,), "dog": (347930,), "zebra": (317024,), "bus": (122606,),
         "giraffe": (359781,), "teddy bear": (409268,), "elephant": (514979,), "couch": (81061,)}    # of COCO's val2017
 PARTS = ("train", "val", "look", "test/new", "test/familiar")
 EXAMPLES = """examples:
-  uv run scripts/get_dataset.py                                # downloads 2.3 GB, keeps 690 MB, about 5 minutes
+  uv run scripts/get_dataset.py                                # downloads about 2.3 GB, keeps 690 MB
   uv run scripts/get_dataset.py                                # again: checks it, and makes only what is missing
   uv run scripts/get_dataset.py --train 2000                   # fewer photos to train on
   uv run scripts/get_dataset.py --check                        # only say what is there
