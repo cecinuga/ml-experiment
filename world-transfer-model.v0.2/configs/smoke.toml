@@ -1,0 +1,17 @@
+# Seconds, end to end: every loss and file reaches MLflow. It learns nothing useful.
+
+[run]
+name = "smoke"
+ckpt_dir = "checkpoints/smoke"
+experiment = "world-transfer-model-v0.2-smoke"
+
+[data]
+train_scenes = 4
+val_scenes = 2
+
+[transfer]
+steps = 4
+batch = 8
+warmup = 1
+log_every = 1
+eval_every = 2

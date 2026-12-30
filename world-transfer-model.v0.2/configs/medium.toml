@@ -1,0 +1,18 @@
+# Medium: five times the photos, three times the weights, seven times the steps. Hours on a CPU, minutes on a GPU.
+
+[data]                      # uv run scripts/get_dataset.py medium
+train_scenes = 1000
+val_scenes = 100
+scene_side = 256
+crop_side = 128
+
+[model]
+width = 160
+blocks = 10
+
+[transfer]
+steps = 10000
+batch = 64
+pool = 500                  # about one view of every entity
+warmup = 300
+eval_every = 1000

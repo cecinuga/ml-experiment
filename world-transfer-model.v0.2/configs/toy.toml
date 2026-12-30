@@ -1,0 +1,17 @@
+# The toy: does the architecture work? 462 thousand weights, minutes on a CPU. The defaults of wtm/config.py are its
+# values; the ones that the other sizes change are written out here.
+
+[data]                      # uv run scripts/get_dataset.py toy
+train_scenes = 200          # photos of each world
+val_scenes = 40
+scene_side = 256            # px
+crop_side = 128
+
+[model]
+width = 96
+blocks = 8
+
+[transfer]
+steps = 1000
+batch = 32
+pool = 150                  # batches that are made; later steps use them again

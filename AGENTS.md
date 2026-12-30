@@ -37,10 +37,11 @@ is a folder that changes one idea; what the versions share lives once, in `utils
 | `style-transfer-world-model.v0.N/` | one version: its pipeline (`stwm/`), configs, command-line scripts, tests, a README written as an article, and `docs/usage.md` with every command |
 | `domain-generalizable-segmentation.v0.1/` | a separate line of work: instance segmentation trained in one visual domain and used in others. Same layout as a version; it trains on labels, which its drawn scenes provide |
 | `mlruns/` | the MLflow record of every training and evaluation run of every folder, created on the first run and git-ignored |
-| `datasets/` | all the data, shared by every version and git-ignored except for its READMEs. `world-transfer-model/` and `semantic-image-morphing/` keep their own photos in their `dataset/`, git-ignored too |
+| `datasets/` | all the data, shared by every version and git-ignored except for its READMEs. `world-transfer-model/`, `world-transfer-model.v0.2/` and `semantic-image-morphing/` keep their own photos in their `dataset/`, git-ignored too |
 | `tools/` | repository tooling: `check_guidelines.py` checks the facts behind sections 5 and 6 |
 | `world-swap.v0.N/` | WorldSwap, a separate project: replaces every object of a street video by its counterpart in a reference world. A PyTorch segmenter trained with labels and tracked in MLflow (`mlruns/`, git-ignored), then a runtime without learned weights |
 | `world-transfer-model/` | World transfer: two small models that redraw a scene with the entities of another world, and the draft that defines the task. Prototypes, trained and scored on drawn worlds, without labels or pairs |
+| `world-transfer-model.v0.2/` | The World Transfer Model document built on real photos, entity by entity: frozen encoder and decoder, purposes in closed form, one small trained network, no labels. Three sizes: toy, medium, big. Its dataset script uses that of `world-transfer-model/` |
 | `semantic-image-morphing/` | A car becomes a dog: a small convolutional beta-VAE trained on photos without labels or pairs, morphs through its latent space, and a check of whether they are more than cross-fades |
 
 - Each of these folders is its own uv project with its own `pyproject.toml`: run commands from inside the folder. The `pyproject.toml` at the

@@ -1,0 +1,20 @@
+# Big: every photo, larger pictures with finer cut-outs. Wants a GPU.
+
+[data]                      # uv run scripts/get_dataset.py big
+train_scenes = -1
+val_scenes = 200
+scene_side = 384            # about what the stored photos have
+crop_side = 128
+
+[model]
+width = 256
+blocks = 16
+
+[transfer]
+steps = 60000
+batch = 48                  # needs 11 GB; memory grows with it, 0.2 GB per entity
+pool = 0                    # every batch is new
+lr = 1e-3
+warmup = 1000
+log_every = 50
+eval_every = 5000
